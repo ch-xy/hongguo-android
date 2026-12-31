@@ -1,7 +1,7 @@
 ﻿param(
     [string]$Apk = 'app/build/outputs/apk/release/app-release.apk',
     [string]$OutputDirectory = '../dist',
-    [string]$Repository = 'OOIUa/hongguo-android'
+    [string]$Repository = 'ch-xy/hongguo-android'
 )
 $ErrorActionPreference = 'Stop'
 $project = Split-Path $PSScriptRoot -Parent
@@ -57,22 +57,15 @@ try {
         sizeBytes = (Get-Item -LiteralPath (Join-Path $output $apkName)).Length
         minSdk = $minimum
         notes = @'
-### 新增
-- 通过账号验证后，可在剧集详情和选集面板同步追更或取消追更单部连载剧。游客和合集的追更记录保存在本机。
-- 选集面板用灰色标记看过的分集，当前集保持高亮，跳过的分集不做标记。
-- 电视模式支持触屏操作，可点按画面显示或隐藏播放控件、拖动进度条跳转、关闭选集侧栏。
+### 电视版播放交互调整（基于 v0.9.4-beta.6）
+- 全屏播放时，遥控器上键切换上一集、下键切换下一集，与播放控件里的“上一集”“下一集”按钮一致；已是第一集或最后一集时显示明确提示。
+- 非全屏（控件可见）时，遥控器上、下键仍用于在控件间移动选中项，行为不变。
+- 新增遥控器菜单键功能：播放剧集中无论全屏还是非全屏，按菜单键均可切换全屏 / 显示控件。
+- 移除自动连播前的“N 秒后自动连播”倒计时提示，自动连播本身保持不变。
 
-### 优化
-- 横竖屏进度条的已播放部分统一为橙色。竖屏弹幕和倍速按钮使用等大的圆角背景，平板上整排按钮居中显示。
-- 优化弹幕在各轨道间的分布，减少弹幕集中在少数轨道的情况。
-
-### 修复
-- 修复从榜单进入详情后，评分随剧评加载发生变化的问题。详情页和剧评面板沿用榜单评分。
-- 修复剧评数量偏少的问题，剧评列表和总数统一取自红果官网的整剧剧评。
-- 修复续播或向前拖动进度后部分弹幕缺失的问题。
-- 修复账号页收藏和预约按钮未对齐、部分相关作品卡片显示不全的问题。
-- 修复缓冲时重复上报观看进度、上报失败提示干扰播放的问题。
-- 修复部分设备重启后无法读取已保存账号的问题。
+### 说明
+- 本版本为 fork 版本，更新源指向 ch-xy/hongguo-android，使用独立的本地签名证书，不能覆盖安装上游 OOIUa 版本。
+- 手机版及其他页面功能与上游 v0.9.4-beta.6 保持一致。
 '@
         publishedAt = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
     }
