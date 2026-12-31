@@ -411,9 +411,10 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = if (continueMode) "按确认键续播上次进度" else "左右选片自动试看 · OK 立即播放",
+                            text = if (continueMode) "按确认键续播上次进度" else "←/→ 横向选片并自动试看 · OK 立即播放 · ↑ 舞台操作 · 返回 侧栏",
                             color = TvPalette.Muted,
                             fontSize = 12.5.sp,
+                            maxLines = 1,
                         )
                     }
 
@@ -421,7 +422,7 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-                            modifier = Modifier.fillMaxWidth().height(178.dp),
+                            modifier = Modifier.fillMaxWidth().height(244.dp),
                         ) {
                             itemsIndexed(state.history.take(12), key = { _, e -> e.card.id }) { idx, entry ->
                                 val progressFraction = when {
@@ -448,6 +449,7 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                                     badge = if (entry.episodeIndex > 0) "第 ${entry.episodeIndex} 集" else null,
                                     subtitle = sub,
                                     progress = progressFraction,
+                                    titleMaxLines = 3,
                                 )
                             }
                         }
@@ -456,7 +458,7 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                             state = railListState,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-                            modifier = Modifier.fillMaxWidth().height(178.dp),
+                            modifier = Modifier.fillMaxWidth().height(244.dp),
                         ) {
                             itemsIndexed(ordered, key = { _, item -> item.id }) { idx, item ->
                                 val isCurrent = idx == current
@@ -472,6 +474,7 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                                             } else false
                                         },
                                     activeSpotlight = isCurrent,
+                                    titleMaxLines = 3,
                                     onFocused = {
                                         if (idx != current) {
                                             index = idx

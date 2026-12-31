@@ -38,6 +38,8 @@ internal fun TvBrowse(
 ) {
     when (state.tab) {
         AppTab.HOME -> TvHome(state, model, entryFocus, focusRail)
+        AppTab.FORK_RANK -> ForkRanking(state, model, entryFocus, focusRail)
+        AppTab.FORK_NEW_DRAMA -> ForkNewDrama(state, model, entryFocus, focusRail)
         AppTab.CATEGORY -> Discover(state, model, entryFocus, focusRail)
         AppTab.RANK -> Ranking(state, model, entryFocus, focusRail)
         AppTab.SEARCH -> TvSearchWorkspace(state, model, entryFocus, focusRail)
@@ -46,7 +48,7 @@ internal fun TvBrowse(
 }
 
 @Composable
-private fun TvPageTitle(text: String) = Text(
+internal fun TvPageTitle(text: String) = Text(
     text = text,
     color = Color.White,
     fontSize = 26.sp,

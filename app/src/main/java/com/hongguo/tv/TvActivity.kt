@@ -110,6 +110,8 @@ private data class Destination(
 
 private val sections = listOf(
     Destination(AppTab.HOME, "首页", AppIcons.Home, AppIcons.HomeFilled),
+    Destination(AppTab.FORK_RANK, "排行榜", AppIcons.Leaderboard, AppIcons.Leaderboard),
+    Destination(AppTab.FORK_NEW_DRAMA, "新剧", AppIcons.Fire, AppIcons.Fire),
     Destination(AppTab.CATEGORY, "发现", AppIcons.Explore, AppIcons.ExploreFilled),
     Destination(AppTab.SEARCH, "搜索", AppIcons.Search, AppIcons.Search),
     Destination(AppTab.HISTORY, "片单", AppIcons.Bookmarks, AppIcons.Bookmarks),
@@ -228,7 +230,8 @@ private fun TelevisionApp(activity: ComponentActivity, model: HongguoViewModel) 
                                 .padding(start = 24.dp, end = 28.dp, top = 20.dp, bottom = 34.dp),
                         ) {
                             when (tab) {
-                                AppTab.HOME, AppTab.CATEGORY, AppTab.SEARCH, AppTab.RANK ->
+                                AppTab.HOME, AppTab.CATEGORY, AppTab.SEARCH, AppTab.RANK,
+                                AppTab.FORK_RANK, AppTab.FORK_NEW_DRAMA ->
                                     TvBrowse(state, model, entry, ::focusRail)
                                 else -> TvLibrary(
                                     state = state,
@@ -377,15 +380,15 @@ private fun TelevisionApp(activity: ComponentActivity, model: HongguoViewModel) 
                 }
             }
 
-            // Contextual remote hints at bottom-right
-            val hintText = when {
+            // Contextual remote hints at bottom-right (the home page merges its hints into the poster rail header)
+            val hintText: String? = when {
                 railFocused -> "↑/↓ 切换栏目 · →/OK 进入内容 · 返回 退出"
-                tab == AppTab.HOME -> "←/→ 横向选片并自动试看 · OK 立即播放 · ↑ 舞台操作 · 返回 侧栏"
+                tab == AppTab.HOME -> null
                 tab == AppTab.SEARCH -> "方向键 键盘选字/浏览 · OK 确认 · 最左 ← 或返回 侧栏"
                 isSubPage -> "方向键 浏览 · OK 确认 · 返回 上一级"
                 else -> "方向键 浏览 · OK 确认 · 最左 ← 或返回 侧栏"
             }
-            TvKeyHintsBar(hintText, Modifier.align(Alignment.BottomEnd))
+            if (hintText != null) TvKeyHintsBar(hintText, Modifier.align(Alignment.BottomEnd))
 
             LaunchedEffect(tab) {
                 withFrameNanos { }

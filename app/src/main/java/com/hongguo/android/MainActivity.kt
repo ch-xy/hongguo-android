@@ -398,6 +398,8 @@ class MainActivity : ComponentActivity() {
                                 AppTab.RESERVATIONS -> MyReservationsScreen(accountModel, model)
                                 AppTab.PLAY_HISTORY -> PlayHistoryScreen(tabState, model)
                                 AppTab.LOCAL_FAVORITES -> LocalFavoritesScreen(tabState, model, accountState)
+                                // TV-only sections; the phone UI never navigates to them.
+                                AppTab.FORK_RANK, AppTab.FORK_NEW_DRAMA -> Unit
                             }
                             }
                         }

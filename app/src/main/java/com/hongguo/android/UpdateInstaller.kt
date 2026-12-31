@@ -188,7 +188,7 @@ class UpdateInstaller(context: Context) {
         validateUpdateVersion(update)
         val archive = app.packageManager.getPackageArchiveInfo(file.absolutePath, signatureFlags())
             ?: throw UpdateInstallException("更新包不是有效的 Android 安装包，请重新下载")
-        if (archive.packageName != app.packageName || versionCode(archive) != update.versionCode || archive.versionName != update.versionName) {
+        if (archive.packageName != update.packageName || versionCode(archive) != update.versionCode || archive.versionName != update.versionName) {
             throw UpdateInstallException("更新包的应用或版本与发布信息不一致，已停止安装")
         }
         val minimum = archive.applicationInfo?.minSdkVersion
@@ -196,10 +196,15 @@ class UpdateInstaller(context: Context) {
         if (minimum != update.minSdk || minimum > Build.VERSION.SDK_INT) {
             throw UpdateInstallException("更新包的 Android 兼容信息与发布信息不一致")
         }
-        val installedSigners = signerDigests(installedPackage())
         val archiveSigners = signerDigests(archive)
-        if (installedSigners.isEmpty() || archiveSigners.isEmpty() || installedSigners != archiveSigners) {
-            throw UpdateInstallException("更新包签名与当前应用不一致，无法覆盖安装")
+        if (update.isExternalPackage) {
+            // 独立应用（hongguo-tv 发布包）：签名无需与本应用一致，交由系统安装为新应用。
+            if (archiveSigners.isEmpty()) throw UpdateInstallException("更新包签名无效，无法安装")
+        } else {
+            val installedSigners = signerDigests(installedPackage())
+            if (installedSigners.isEmpty() || archiveSigners.isEmpty() || installedSigners != archiveSigners) {
+                throw UpdateInstallException("更新包签名与当前应用不一致，无法覆盖安装")
+            }
         }
     }
 

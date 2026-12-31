@@ -1070,7 +1070,11 @@ private fun WatchPlayer(state: HongguoUiState, model: HongguoViewModel, account:
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.padding(start = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         val playLabel = when {
                             state.preparing -> "取消加载"
                             state.playbackError != null -> "重试"

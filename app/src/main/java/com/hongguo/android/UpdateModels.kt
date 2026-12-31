@@ -15,18 +15,27 @@ data class AppUpdate(
     val minSdk: Int,
     val notes: String,
     val publishedAt: String = "",
+    /** 目标 APK 的包名；与当前应用不同表示是独立应用（如 hongguo-tv 发布包），不能覆盖安装。 */
+    val packageName: String = APPLICATION_ID,
 ) {
     /** Android's installed version code is authoritative; release names are display text. */
     fun isNewerThan(installedVersionCode: Long): Boolean {
         require(installedVersionCode >= 0) { "UPDATE_INSTALLED_VERSION_INVALID" }
         return versionCode > installedVersionCode
     }
+
+    val isExternalPackage: Boolean get() = packageName != APPLICATION_ID
+
+    companion object {
+        const val APPLICATION_ID = "com.hongguo.android"
+    }
 }
 
 object UpdateManifestCodec {
     const val MAX_MANIFEST_BYTES = 128 * 1024
     const val MAX_APK_BYTES = 150L * 1024 * 1024
-    private const val APPLICATION_ID = "com.hongguo.android"
+    private const val APPLICATION_ID = AppUpdate.APPLICATION_ID
+    private val PACKAGE_NAME = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+")
 
     fun parse(json: String, expectedRepository: String): AppUpdate {
         val repository = validatedRepository(expectedRepository)
@@ -35,6 +44,9 @@ object UpdateManifestCodec {
         validateDepth(text)
         val root = try { Json.parseObject(text) }
         catch (_: RuntimeException) { throw IllegalArgumentException("UPDATE_MANIFEST_INVALID_JSON") }
+        if (root.containsKey("package_name") || root.containsKey("download_url") || root.containsKey("schema")) {
+            return parseForkManifest(root, repository)
+        }
         require(integer(root, "schemaVersion", 1, 1) == 1L) { "UPDATE_SCHEMA_UNSUPPORTED" }
         require(root["applicationId"] == APPLICATION_ID) { "UPDATE_APPLICATION_MISMATCH" }
         val code = integer(root, "versionCode", 1, Long.MAX_VALUE)
@@ -50,6 +62,29 @@ object UpdateManifestCodec {
         val published = string(root, "publishedAt", 128)
         require(published.none { it.isISOControl() }) { "UPDATE_PUBLISHED_AT_INVALID" }
         return AppUpdate(code, name, url, hash.lowercase(Locale.ROOT), size, minSdk, notes, published)
+    }
+
+    /**
+     * hongguo-tv-releases 的 update.json：
+     * {schema, variant, package_name, version_code, version_name, min_sdk, size, sha256, download_url, release_notes, published_at}
+     */
+    private fun parseForkManifest(root: Map<String, Any?>, repository: String): AppUpdate {
+        require(integer(root, "schema", 1, 1) == 1L) { "UPDATE_SCHEMA_UNSUPPORTED" }
+        val packageName = string(root, "package_name", 200, required = true)
+        require(PACKAGE_NAME.matches(packageName)) { "UPDATE_PACKAGE_NAME_INVALID" }
+        val code = integer(root, "version_code", 1, Long.MAX_VALUE)
+        val name = string(root, "version_name", 80, required = true)
+        require(name.none { it.isISOControl() }) { "UPDATE_VERSION_NAME_INVALID" }
+        val url = string(root, "download_url", 2048, required = true)
+        validateApkUrl(url, repository)
+        val hash = string(root, "sha256", 64, required = true)
+        require(hash.matches(Regex("[0-9a-fA-F]{64}"))) { "UPDATE_SHA256_INVALID" }
+        val size = integer(root, "size", 1, MAX_APK_BYTES)
+        val minSdk = integer(root, "min_sdk", 21, 100).toInt()
+        val notes = string(root, "release_notes", 32 * 1024)
+        val published = string(root, "published_at", 128)
+        require(published.none { it.isISOControl() }) { "UPDATE_PUBLISHED_AT_INVALID" }
+        return AppUpdate(code, name, url, hash.lowercase(Locale.ROOT), size, minSdk, notes, published, packageName)
     }
 
     internal fun validatedRepository(value: String): String {

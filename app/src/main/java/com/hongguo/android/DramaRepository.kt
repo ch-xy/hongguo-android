@@ -206,6 +206,15 @@ class DramaRepository {
         ActorRankCatalog.page(board, cursor)
     }
 
+    suspend fun forkRank(selection: ForkRankSelection, offset: Int, sessionId: String): ForkRankPage =
+        runInterruptible(Dispatchers.IO) { ForkCatalog.rank(selection, offset, sessionId) }
+
+    suspend fun forkNewDrama(gender: Int, offset: Int, sessionId: String): ForkNewDramaPage =
+        runInterruptible(Dispatchers.IO) { ForkCatalog.newDrama(gender, offset, sessionId) }
+
+    suspend fun forkCalendar(date: String, offset: Int, sessionId: String): ForkCalendarPage =
+        runInterruptible(Dispatchers.IO) { ForkCatalog.calendar(date, offset, sessionId) }
+
     suspend fun suggestions(query: String): List<String> = runInterruptible(Dispatchers.IO) { websiteClient.suggestions(query) }
 
     suspend fun related(id: String): List<RelatedWork> = runInterruptible(Dispatchers.IO) { relatedClient.related(id) }

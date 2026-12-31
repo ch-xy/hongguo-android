@@ -85,6 +85,7 @@ enum class AppTab {
     HOME, CATEGORY, SEARCH, FAVORITES, MINE, HISTORY, ACCOUNT, SETTINGS, THEME_STYLE,
     PLAYBACK_SETTINGS, ACCOUNT_SETTINGS, STORAGE_SETTINGS, ABOUT, RANK, PLAY_HISTORY, LOCAL_FAVORITES,
     NEW_DRAMA_CALENDAR, DOWNLOADS, DOWNLOAD_SETTINGS, WATCH_STATS, OVERVIEW, FOLLOWING, RESERVATIONS,
+    FORK_RANK, FORK_NEW_DRAMA,
 }
 
 internal val AppTab.isMyLibrary: Boolean
@@ -96,6 +97,45 @@ data class FeedState(
     val loadingMore: Boolean = false,
     val hasMore: Boolean = false,
     val nextOffset: Int = 0,
+    val error: String? = null,
+    val loaded: Boolean = false,
+)
+
+/** TV 排行榜（fork 数据源）。 */
+data class ForkRankState(
+    val selection: ForkRankSelection = ForkRankSelection(),
+    val options: List<ForkRankOption> = emptyList(),
+    val cards: List<DramaCard> = emptyList(),
+    val loading: Boolean = false,
+    val hasMore: Boolean = false,
+    val nextOffset: Int = 0,
+    val sessionId: String = "",
+    val error: String? = null,
+    val loaded: Boolean = false,
+)
+
+/** TV 新剧推荐（fork 数据源）。 */
+data class ForkNewDramaState(
+    val gender: Int = 2,
+    val cards: List<DramaCard> = emptyList(),
+    val loading: Boolean = false,
+    val hasMore: Boolean = false,
+    val nextOffset: Int = 0,
+    val sessionId: String = "",
+    val error: String? = null,
+    val loaded: Boolean = false,
+)
+
+/** TV 上新日历（fork 数据源）。 */
+data class ForkCalendarState(
+    val selectedDate: String = "",
+    val dates: List<String> = emptyList(),
+    val currentDate: String = "",
+    val items: List<ForkCalendarItem> = emptyList(),
+    val loading: Boolean = false,
+    val hasMore: Boolean = false,
+    val nextOffset: Int = 0,
+    val sessionId: String = "",
     val error: String? = null,
     val loaded: Boolean = false,
 )
@@ -151,6 +191,9 @@ data class HongguoUiState(
     val rankTotalPages: Int = 0,
     val rankLoading: Boolean = false,
     val rankError: String? = null,
+    val forkRank: ForkRankState = ForkRankState(),
+    val forkNewDrama: ForkNewDramaState = ForkNewDramaState(),
+    val forkCalendar: ForkCalendarState = ForkCalendarState(),
     val episodePosition: Int = -1,
     val preparing: Boolean = false,
     val preparationStage: String = "",
@@ -219,7 +262,7 @@ data class HongguoUiState(
             val current = detail?.takeIf { it.id == card.id } ?: return null
             val cardScore = card.score?.takeIf { it > 0 && it <= 10 }
             val catalogueScore = current.score?.takeIf { it > 0 && it <= 10 }
-            return if (tab == AppTab.RANK) cardScore ?: catalogueScore else catalogueScore ?: cardScore
+            return if (tab == AppTab.RANK || tab == AppTab.FORK_RANK) cardScore ?: catalogueScore else catalogueScore ?: cardScore
         }
     val reviewCount: Int? get() = reviewFirstPage?.total
     /** 实际播放速率：会话锁定值优先于默认设置。 */
@@ -386,6 +429,12 @@ class HongguoViewModel internal constructor(application: Application, castTransp
     private var librarySourceChosen = false
     private var rankJob: Job? = null
     private var rankVersion = 0L
+    private var forkRankJob: Job? = null
+    private var forkRankVersion = 0L
+    private var forkNewJob: Job? = null
+    private var forkNewVersion = 0L
+    private var forkCalendarJob: Job? = null
+    private var forkCalendarVersion = 0L
     private var suggestionJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var playerNoticeJob: Job? = null
@@ -477,6 +526,229 @@ class HongguoViewModel internal constructor(application: Application, castTransp
             }
         }
     }
+    fun ensureForkRank() {
+        val current = state.value.forkRank
+        if (!current.loaded && !current.loading) loadForkRank(append = false)
+    }
+
+    fun reloadForkRank() {
+        if (!state.value.forkRank.loading) loadForkRank(append = false)
+    }
+
+    fun selectForkRankCategory(rankId: String) {
+        val current = state.value.forkRank
+        if (current.selection.rank == rankId) return
+        val sub = ForkCatalog.defaultSub(rankId, current.options)
+        mutableState.update {
+            it.copy(forkRank = it.forkRank.copy(
+                selection = ForkRankSelection(rankId, sub, ""),
+                cards = emptyList(), hasMore = false, nextOffset = 0, sessionId = "",
+                loaded = false, error = null,
+            ))
+        }
+        loadForkRank(append = false)
+    }
+
+    fun selectForkRankBoard(subId: String) {
+        val current = state.value.forkRank
+        if (current.selection.sub == subId) return
+        mutableState.update {
+            it.copy(forkRank = it.forkRank.copy(
+                selection = it.forkRank.selection.copy(sub = subId, panel = ""),
+                cards = emptyList(), hasMore = false, nextOffset = 0, sessionId = "",
+                loaded = false, error = null,
+            ))
+        }
+        loadForkRank(append = false)
+    }
+
+    fun selectForkRankPanel(panelId: String) {
+        val current = state.value.forkRank
+        if (current.selection.panel == panelId) return
+        mutableState.update {
+            it.copy(forkRank = it.forkRank.copy(
+                selection = it.forkRank.selection.copy(panel = panelId),
+                cards = emptyList(), hasMore = false, nextOffset = 0, sessionId = "",
+                loaded = false, error = null,
+            ))
+        }
+        loadForkRank(append = false)
+    }
+
+    fun loadMoreForkRank() {
+        val current = state.value.forkRank
+        if (!current.loading && current.error == null && current.hasMore) loadForkRank(append = true)
+    }
+
+    private fun loadForkRank(append: Boolean) {
+        val current = state.value.forkRank
+        if (append && (current.loading || !current.hasMore)) return
+        forkRankJob?.cancel()
+        val version = ++forkRankVersion
+        val selection = current.selection
+        val offset = if (append) current.nextOffset else 0
+        val sessionId = if (append) current.sessionId else ""
+        mutableState.update { it.copy(forkRank = it.forkRank.copy(loading = true, error = null)) }
+        forkRankJob = viewModelScope.launch {
+            try {
+                val page = repository.forkRank(selection, offset, sessionId)
+                if (version != forkRankVersion) return@launch
+                mutableState.update { state ->
+                    if (state.forkRank.selection != selection) return@update state
+                    val cards = (if (append) state.forkRank.cards else emptyList()) + page.cards
+                    state.copy(forkRank = state.forkRank.copy(
+                        cards = cards.distinctBy { it.id },
+                        options = page.options.ifEmpty { state.forkRank.options },
+                        hasMore = page.hasMore,
+                        nextOffset = page.nextOffset,
+                        sessionId = page.sessionId,
+                        loading = false, loaded = true, error = null,
+                    ))
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (version == forkRankVersion) {
+                    mutableState.update {
+                        it.copy(forkRank = it.forkRank.copy(
+                            loading = false, loaded = true, error = readableFailure(error, "加载排行榜"),
+                        ))
+                    }
+                }
+            }
+        }
+    }
+
+    fun ensureForkNewDrama() {
+        val current = state.value.forkNewDrama
+        if (!current.loaded && !current.loading) loadForkNewDrama(append = false)
+    }
+
+    fun reloadForkNewDrama() {
+        if (!state.value.forkNewDrama.loading) loadForkNewDrama(append = false)
+    }
+
+    fun selectForkNewGender(gender: Int) {
+        if (state.value.forkNewDrama.gender == gender) return
+        mutableState.update {
+            it.copy(forkNewDrama = it.forkNewDrama.copy(
+                gender = gender, cards = emptyList(), hasMore = false, nextOffset = 0, sessionId = "",
+                loaded = false, error = null,
+            ))
+        }
+        loadForkNewDrama(append = false)
+    }
+
+    fun loadMoreForkNewDrama() {
+        val current = state.value.forkNewDrama
+        if (!current.loading && current.error == null && current.hasMore) loadForkNewDrama(append = true)
+    }
+
+    private fun loadForkNewDrama(append: Boolean) {
+        val current = state.value.forkNewDrama
+        if (append && (current.loading || !current.hasMore)) return
+        forkNewJob?.cancel()
+        val version = ++forkNewVersion
+        val gender = current.gender
+        val offset = if (append) current.nextOffset else 0
+        val sessionId = if (append) current.sessionId else ""
+        mutableState.update { it.copy(forkNewDrama = it.forkNewDrama.copy(loading = true, error = null)) }
+        forkNewJob = viewModelScope.launch {
+            try {
+                val page = repository.forkNewDrama(gender, offset, sessionId)
+                if (version != forkNewVersion) return@launch
+                mutableState.update { state ->
+                    if (state.forkNewDrama.gender != gender) return@update state
+                    val cards = (if (append) state.forkNewDrama.cards else emptyList()) + page.cards
+                    state.copy(forkNewDrama = state.forkNewDrama.copy(
+                        cards = cards.distinctBy { it.id },
+                        hasMore = page.hasMore,
+                        nextOffset = page.nextOffset,
+                        sessionId = page.sessionId,
+                        loading = false, loaded = true, error = null,
+                    ))
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (version == forkNewVersion) {
+                    mutableState.update {
+                        it.copy(forkNewDrama = it.forkNewDrama.copy(
+                            loading = false, loaded = true, error = readableFailure(error, "加载新剧"),
+                        ))
+                    }
+                }
+            }
+        }
+    }
+
+    fun ensureForkCalendar() {
+        val current = state.value.forkCalendar
+        if (!current.loaded && !current.loading) loadForkCalendar(append = false)
+    }
+
+    fun reloadForkCalendar() {
+        if (!state.value.forkCalendar.loading) loadForkCalendar(append = false)
+    }
+
+    fun selectForkCalendarDate(date: String) {
+        val current = state.value.forkCalendar
+        if (current.selectedDate == date && current.loaded) return
+        mutableState.update {
+            it.copy(forkCalendar = it.forkCalendar.copy(
+                selectedDate = date, items = emptyList(), hasMore = false, nextOffset = 0, sessionId = "",
+                loaded = false, error = null,
+            ))
+        }
+        loadForkCalendar(append = false)
+    }
+
+    fun loadMoreForkCalendar() {
+        val current = state.value.forkCalendar
+        if (!current.loading && current.error == null && current.hasMore) loadForkCalendar(append = true)
+    }
+
+    private fun loadForkCalendar(append: Boolean) {
+        val current = state.value.forkCalendar
+        if (append && (current.loading || !current.hasMore)) return
+        forkCalendarJob?.cancel()
+        val version = ++forkCalendarVersion
+        val date = current.selectedDate
+        val offset = if (append) current.nextOffset else 0
+        val sessionId = if (append) current.sessionId else ""
+        mutableState.update { it.copy(forkCalendar = it.forkCalendar.copy(loading = true, error = null)) }
+        forkCalendarJob = viewModelScope.launch {
+            try {
+                val page = repository.forkCalendar(date, offset, sessionId)
+                if (version != forkCalendarVersion) return@launch
+                mutableState.update { state ->
+                    if (state.forkCalendar.selectedDate != date) return@update state
+                    val items = (if (append) state.forkCalendar.items else emptyList()) + page.items
+                    state.copy(forkCalendar = state.forkCalendar.copy(
+                        selectedDate = date.ifEmpty { page.defaultDate },
+                        dates = page.dates.ifEmpty { state.forkCalendar.dates },
+                        currentDate = page.currentDate.ifEmpty { state.forkCalendar.currentDate },
+                        items = items.distinctBy { it.key },
+                        hasMore = page.hasMore,
+                        nextOffset = page.nextOffset,
+                        sessionId = page.sessionId,
+                        loading = false, loaded = true, error = null,
+                    ))
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (version == forkCalendarVersion) {
+                    mutableState.update {
+                        it.copy(forkCalendar = it.forkCalendar.copy(
+                            loading = false, loaded = true, error = readableFailure(error, "加载上新日历"),
+                        ))
+                    }
+                }
+            }
+        }
+    }
+
     fun closeAccount() = navigate(accountOrigin, rememberOrigin = false)
     fun closeLibrary() = navigate(libraryOrigin, rememberOrigin = false)
     fun openAccountSection(section: AccountSection) {
@@ -720,6 +992,11 @@ class HongguoViewModel internal constructor(application: Application, castTransp
             AppTab.CATEGORY -> if (!state.value.category.loaded && !state.value.category.loading) {
                 reloadFilters()
                 applyBrowse()
+            }
+            AppTab.FORK_RANK -> ensureForkRank()
+            AppTab.FORK_NEW_DRAMA -> {
+                ensureForkNewDrama()
+                ensureForkCalendar()
             }
             else -> Unit
         }

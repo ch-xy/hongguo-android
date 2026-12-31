@@ -246,6 +246,7 @@ internal fun TvPosterCard(
     progress: Float? = null,
     activeSpotlight: Boolean = false,
     removing: Boolean = false,
+    titleMaxLines: Int = 1,
     onFocused: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -365,7 +366,7 @@ internal fun TvPosterCard(
             fontWeight = if (focused) FontWeight.Bold else FontWeight.SemiBold,
             fontSize = 15.sp,
             lineHeight = 19.sp,
-            maxLines = 1,
+            maxLines = titleMaxLines.coerceAtLeast(1),
             overflow = TextOverflow.Ellipsis,
         )
         val sub = subtitle ?: if (card.episodeCount > 0) "全 ${card.episodeCount} 集" else "精选短剧"

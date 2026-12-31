@@ -1,0 +1,520 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.hongguo.tv
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.hongguo.android.*
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+/** TV 排行榜：数据与分类来自 hongguo-tv 使用的红果榜单接口；预约榜已按需求移除。 */
+@Composable
+internal fun ForkRanking(
+    state: HongguoUiState,
+    model: HongguoViewModel,
+    entry: FocusRequester,
+    focusRail: (() -> Unit)?,
+) {
+    val rank = state.forkRank
+    var filtersOpen by rememberSaveable { mutableStateOf(false) }
+    var restoreFilter by rememberSaveable { mutableStateOf(false) }
+    val filterFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { model.ensureForkRank() }
+
+    val topOptions = remember(rank.options) {
+        ForkCatalog.topOptions.map { (id, label) ->
+            val remote = rank.options.firstOrNull { it.id == id }?.children.orEmpty()
+            ForkRankOption(id, label, children = remote.ifEmpty { ForkCatalog.fallbackChildren(id) })
+        }
+    }
+    val activeTop = topOptions.firstOrNull { it.id == rank.selection.rank } ?: topOptions.first()
+    val subOptions = activeTop.children
+    val activeSub = subOptions.firstOrNull { it.id == rank.selection.sub }
+    val panels = activeSub?.panels.orEmpty()
+    val panelLabel = remember(panels, rank.selection.panel) {
+        if (rank.selection.panel.isEmpty()) null else panels.firstNotNullOfOrNull { group ->
+            group.options.firstOrNull { it.id == rank.selection.panel && it.id.isNotEmpty() }
+                ?.let { "${group.label}：${it.label}" }
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().testTag("tv_fork_rank"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TvPageTitle("排行榜")
+            Spacer(Modifier.width(4.dp))
+            topOptions.forEachIndexed { idx, option ->
+                val selected = option.id == activeTop.id
+                TvChip(
+                    label = option.label,
+                    selected = selected,
+                    onClick = { model.selectForkRankCategory(option.id) },
+                    modifier = Modifier
+                        .then(if (selected) Modifier.focusRequester(entry) else Modifier)
+                        .onPreviewKeyEvent { ev ->
+                            if (idx == 0 && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft && focusRail != null) {
+                                focusRail(); true
+                            } else false
+                        },
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            if (panels.isNotEmpty()) {
+                TvButton(
+                    label = if (panelLabel != null) "筛选 (1)" else "筛选",
+                    onClick = { filtersOpen = true },
+                    modifier = Modifier.focusRequester(filterFocus).testTag("tv_fork_rank_filter"),
+                    selected = panelLabel != null,
+                    icon = AppIcons.Tune,
+                    compact = true,
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            subOptions.forEach { sub ->
+                TvChip(
+                    label = sub.label,
+                    selected = sub.id == rank.selection.sub,
+                    onClick = { model.selectForkRankBoard(sub.id) },
+                )
+            }
+        }
+
+        if (panelLabel != null) {
+            Text(
+                text = "当前筛选：$panelLabel",
+                color = TvPalette.Peach,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        key(rank.selection.rank, rank.selection.sub, rank.selection.panel) {
+            val ranks = remember(rank.cards) { rank.cards.mapIndexed { index, card -> card.id to index + 1 }.toMap() }
+            TvCatalogGrid(
+                cards = rank.cards,
+                open = model::openDrama,
+                loading = rank.loading,
+                error = rank.error,
+                retry = model::reloadForkRank,
+                hasMore = rank.hasMore,
+                more = model::loadMoreForkRank,
+                empty = "暂无榜单内容",
+                ranks = ranks,
+                focusRail = focusRail,
+            )
+        }
+    }
+
+    if (filtersOpen) {
+        TvSideSheet(
+            title = "榜单筛选",
+            onDismiss = { filtersOpen = false; restoreFilter = true },
+            widthFraction = 0.50f,
+            subtitle = "${activeSub?.label.orEmpty()} · 选择后立即生效",
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize().testTag("tv_fork_rank_filters"),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TvButton(
+                        label = "默认排序",
+                        onClick = { model.selectForkRankPanel(""); filtersOpen = false; restoreFilter = true },
+                        selected = rank.selection.panel.isEmpty(),
+                        compact = true,
+                    )
+                    TvButton(
+                        label = "关闭",
+                        onClick = { filtersOpen = false; restoreFilter = true },
+                        compact = true,
+                    )
+                }
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = PaddingValues(vertical = 4.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    itemsIndexed(panels, key = { index, group -> "${group.type}-$index" }) { _, group ->
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(group.label, color = TvPalette.Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Row(
+                                Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 3.dp, horizontal = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                group.options.forEach { option ->
+                                    val value = option.id
+                                    TvChip(
+                                        label = option.label.ifBlank { "全部" },
+                                        selected = rank.selection.panel == value,
+                                        onClick = {
+                                            model.selectForkRankPanel(value)
+                                            filtersOpen = false
+                                            restoreFilter = true
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(filtersOpen) {
+        if (!filtersOpen && restoreFilter) {
+            withFrameNanos { }
+            runCatching { filterFocus.requestFocus() }
+            restoreFilter = false
+        }
+    }
+}
+
+private enum class ForkNewTab(val label: String) { RECOMMEND("新剧推荐"), CALENDAR("上新日历") }
+
+/** TV 新剧：新剧推荐 + 上新日历；不提供任何预约按钮，未上映条目点击给出上映时间提示。 */
+@Composable
+internal fun ForkNewDrama(
+    state: HongguoUiState,
+    model: HongguoViewModel,
+    entry: FocusRequester,
+    focusRail: (() -> Unit)?,
+) {
+    var tabIndex by rememberSaveable { mutableIntStateOf(0) }
+    val tab = ForkNewTab.entries[tabIndex.coerceIn(0, ForkNewTab.entries.lastIndex)]
+    var notice by remember { mutableStateOf<ForkCalendarItem?>(null) }
+    LaunchedEffect(Unit) { model.ensureForkNewDrama() }
+    LaunchedEffect(tab) {
+        if (tab == ForkNewTab.CALENDAR) model.ensureForkCalendar()
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().testTag("tv_fork_new"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TvPageTitle("新剧")
+            Spacer(Modifier.width(4.dp))
+            ForkNewTab.entries.forEachIndexed { idx, item ->
+                val selected = tab == item
+                TvChip(
+                    label = item.label,
+                    selected = selected,
+                    onClick = { tabIndex = idx },
+                    modifier = Modifier
+                        .then(if (selected) Modifier.focusRequester(entry) else Modifier)
+                        .onPreviewKeyEvent { ev ->
+                            if (idx == 0 && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft && focusRail != null) {
+                                focusRail(); true
+                            } else false
+                        },
+                )
+            }
+            if (tab == ForkNewTab.RECOMMEND) {
+                Spacer(Modifier.width(10.dp))
+                val genders = listOf(2 to "全部", 1 to "男频", 0 to "女频")
+                genders.forEach { (value, label) ->
+                    TvChip(
+                        label = label,
+                        selected = state.forkNewDrama.gender == value,
+                        onClick = { model.selectForkNewGender(value) },
+                    )
+                }
+            }
+        }
+
+        when (tab) {
+            ForkNewTab.RECOMMEND -> {
+                val feed = state.forkNewDrama
+                key(feed.gender) {
+                    TvCatalogGrid(
+                        cards = feed.cards,
+                        open = model::openDrama,
+                        loading = feed.loading,
+                        error = feed.error,
+                        retry = model::reloadForkNewDrama,
+                        hasMore = feed.hasMore,
+                        more = model::loadMoreForkNewDrama,
+                        empty = "暂无新剧内容",
+                        focusRail = focusRail,
+                    )
+                }
+            }
+            ForkNewTab.CALENDAR -> ForkCalendarBoard(
+                state = state.forkCalendar,
+                model = model,
+                focusRail = focusRail,
+                onUpcoming = { notice = it },
+            )
+        }
+    }
+
+    notice?.let { item ->
+        TvConfirmDialog(
+            title = "尚未上映",
+            message = "《${item.title}》还未上映，上映时间：${item.releaseTimeLabel()}",
+            confirmLabel = "知道了",
+            onConfirm = { notice = null },
+            onDismiss = { notice = null },
+            dismissLabel = "关闭",
+            modifier = Modifier.testTag("tv_fork_upcoming_dialog"),
+            confirmTag = "tv_fork_upcoming_ok",
+        )
+    }
+}
+
+@Composable
+private fun ForkCalendarBoard(
+    state: ForkCalendarState,
+    model: HongguoViewModel,
+    focusRail: (() -> Unit)?,
+    onUpcoming: (ForkCalendarItem) -> Unit,
+) {
+    val listState = rememberLazyListState()
+    val dates = remember(state.dates, state.selectedDate) {
+        state.dates.ifEmpty { listOfNotNull(state.selectedDate.takeIf { it.isNotEmpty() }) }
+    }
+
+    LaunchedEffect(listState, state.items.size, state.hasMore, state.loading, state.error) {
+        if (!state.hasMore || state.loading || state.error != null || state.items.isEmpty()) return@LaunchedEffect
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+            .collect { lastVisible ->
+                if (lastVisible >= state.items.lastIndex - 2) model.loadMoreForkCalendar()
+            }
+    }
+
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (dates.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                dates.forEachIndexed { idx, date ->
+                    val selected = date == state.selectedDate
+                    TvChip(
+                        label = calendarDateLabel(date, state.currentDate),
+                        selected = selected,
+                        onClick = { model.selectForkCalendarDate(date) },
+                        modifier = Modifier.onPreviewKeyEvent { ev ->
+                            if (idx == 0 && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft && focusRail != null) {
+                                focusRail(); true
+                            } else false
+                        },
+                    )
+                }
+            }
+        }
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().testTag("tv_fork_calendar"),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+        ) {
+            itemsIndexed(state.items, key = { _, item -> item.key }) { index, item ->
+                ForkCalendarRow(
+                    item = item,
+                    onClick = {
+                        val card = item.card
+                        if (item.online && card != null) model.openDrama(card) else onUpcoming(item)
+                    },
+                    modifier = Modifier.onPreviewKeyEvent { ev ->
+                        if (index == 0 && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft && focusRail != null) {
+                            focusRail(); true
+                        } else false
+                    },
+                )
+            }
+            item(key = "footer") {
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    when {
+                        state.loading -> Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = TvPalette.Peach)
+                            Text("正在加载上新日历…", color = TvPalette.Muted, fontSize = 14.sp)
+                        }
+                        state.error != null -> {
+                            Text(state.error, color = TvPalette.DangerInk, fontSize = 14.sp)
+                            TvButton("重试", model::reloadForkCalendar, primary = true, compact = true)
+                        }
+                        state.items.isEmpty() -> Text("这一天暂无上新安排", color = TvPalette.Muted, fontSize = 15.sp)
+                        state.hasMore -> TvButton("加载更多", model::loadMoreForkCalendar, compact = true)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ForkCalendarRow(
+    item: ForkCalendarItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(12.dp)
+    val scale by animateFloatAsState(if (focused) 1.012f else 1f, TvFocusSpring, label = "tvCalRowScale")
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .onFocusChanged { focused = it.isFocused }
+            .clip(shape)
+            .background(if (focused) TvPalette.SurfaceInteractive else TvPalette.Surface)
+            .border(if (focused) 2.dp else 1.dp, if (focused) TvPalette.FocusRing else TvPalette.Line, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(8.dp)
+            .testTag("tv_fork_calendar_${item.key}"),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .width(72.dp)
+                .aspectRatio(0.72f)
+                .clip(RoundedCornerShape(8.dp))
+                .background(TvPalette.SurfaceElevated),
+        ) {
+            AsyncImage(
+                model = item.cover,
+                contentDescription = item.title,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+            if (item.badge.isNotBlank()) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(4.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color(0xCC141218))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                ) {
+                    Text(item.badge, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+            }
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = item.title,
+                color = if (focused) Color.White else TvPalette.Ink,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val meta = buildList {
+                if (item.online) {
+                    add("已上线")
+                    item.card?.let { card ->
+                        if (card.episodeCount > 0) add("全 ${card.episodeCount} 集")
+                        card.score?.let { add("$it 分") }
+                    }
+                } else {
+                    add("待上线")
+                    add(item.releaseTimeLabel())
+                }
+                if (item.tags.isNotEmpty()) add(item.tags.take(3).joinToString(" · "))
+            }.joinToString(" · ")
+            Text(
+                text = meta,
+                color = if (focused) TvPalette.Peach else TvPalette.Muted,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (item.summary.isNotBlank()) {
+                Text(
+                    text = item.summary,
+                    color = Color(0xFFD5CDD0),
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(if (item.online) TvPalette.AccentSoft else Color(0x18FFFFFF))
+                .border(1.dp, if (item.online) TvPalette.Peach.copy(alpha = 0.36f) else TvPalette.Line, RoundedCornerShape(999.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        ) {
+            Text(
+                text = if (item.online) "可播放" else "待上映",
+                color = if (item.online) TvPalette.Peach else TvPalette.Muted,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+private fun calendarDateLabel(date: String, currentDate: String): String {
+    val parsed = runCatching { LocalDate.parse(date, DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull() ?: return date
+    val base = "${parsed.monthValue}/${parsed.dayOfMonth}"
+    return if (date == currentDate) "$base 今天" else "$base 周${"一二三四五六日"[parsed.dayOfWeek.value - 1]}"
+}
