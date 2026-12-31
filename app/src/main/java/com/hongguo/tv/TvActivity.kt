@@ -224,10 +224,18 @@ private fun TelevisionApp(activity: ComponentActivity, model: HongguoViewModel) 
                         LocalRailFocused provides railFocused,
                         LocalFocusRail provides ::focusRail,
                     ) {
+                        // The home page hides its bottom-right hint bar, so it can reclaim the
+                        // vertical margins for the spotlight stage and the poster rail.
+                        val homePage = tab == AppTab.HOME
                         Box(
                             Modifier
                                 .fillMaxSize()
-                                .padding(start = 24.dp, end = 28.dp, top = 20.dp, bottom = 34.dp),
+                                .padding(
+                                    start = 24.dp,
+                                    end = 28.dp,
+                                    top = if (homePage) 10.dp else 20.dp,
+                                    bottom = if (homePage) 12.dp else 34.dp,
+                                ),
                         ) {
                             when (tab) {
                                 AppTab.HOME, AppTab.CATEGORY, AppTab.SEARCH, AppTab.RANK,

@@ -210,7 +210,7 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                 .fillMaxSize()
                 .focusGroup()
                 .testTag("tv_home"),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // Top Channel Strip + Continue Watching + Refresh
             Row(
@@ -302,7 +302,7 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
 
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         val channelName = homeChannels.firstOrNull { it.first == state.homeFeed }?.second ?: "精选"
                         val meta = buildList {
@@ -310,13 +310,13 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                             if (card.episodeCount > 0) add("全 ${card.episodeCount} 集")
                             if (ordered.isNotEmpty()) add("第 ${current + 1} / ${ordered.size} 部")
                         }.joinToString(" · ")
-                        Text(meta, fontSize = 14.sp, color = TvPalette.Peach, fontWeight = FontWeight.SemiBold)
+                        Text(meta, fontSize = 14.sp, lineHeight = 18.sp, color = TvPalette.Peach, fontWeight = FontWeight.SemiBold)
 
                         Text(
                             text = card.title,
                             color = Color.White,
-                            fontSize = 28.sp,
-                            lineHeight = 34.sp,
+                            fontSize = 26.sp,
+                            lineHeight = 31.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -325,8 +325,8 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                         if (card.summary.isNotBlank()) {
                             Text(
                                 text = card.summary,
-                                fontSize = 14.5.sp,
-                                lineHeight = 22.sp,
+                                fontSize = 14.sp,
+                                lineHeight = 19.sp,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 color = Color(0xFFD5CDD0),
@@ -336,7 +336,6 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(top = 2.dp),
                         ) {
                             TvButton(
                                 label = "观看正片",
@@ -422,7 +421,7 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-                            modifier = Modifier.fillMaxWidth().height(244.dp),
+                            modifier = Modifier.fillMaxWidth().height(242.dp),
                         ) {
                             itemsIndexed(state.history.take(12), key = { _, e -> e.card.id }) { idx, entry ->
                                 val progressFraction = when {
@@ -458,7 +457,7 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                             state = railListState,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-                            modifier = Modifier.fillMaxWidth().height(244.dp),
+                            modifier = Modifier.fillMaxWidth().height(242.dp),
                         ) {
                             itemsIndexed(ordered, key = { _, item -> item.id }) { idx, item ->
                                 val isCurrent = idx == current

@@ -62,11 +62,15 @@ try {
         sizeBytes = (Get-Item -LiteralPath (Join-Path $output $apkName)).Length
         minSdk = $minimum
         notes = @'
-### 更新地址修正
-- 在线更新地址修正为 https://github.com/ch-xy/hongguo-android ，检查更新、下载与安装均从本仓库 Release 获取。
+### 首页布局修正
+- 修复首页推荐舞台下方 5 个操作按钮（观看正片 / 剧集详情 / 静音 / 多看这类 / 不感兴趣）显示不全、下半部分被裁切的问题。
+- 重新平衡首页纵向布局：收紧首页上下留白、区块间距、标题与简介行高，保留可完整显示三行剧名的选片轨，使舞台、操作按钮与选片轨完整显示在一屏内。
+
+### 更新地址说明
+- 在线更新地址为 https://github.com/ch-xy/hongguo-android ，检查更新、下载与安装均从本仓库 Release 获取。
 - 正式版更新清单：https://github.com/ch-xy/hongguo-android/releases/latest/download/update.json
-- “我的 → 关于软件 → 开源项目与发布页”同步展示并打开 ch-xy/hongguo-android。
-- 此前错误指向其他仓库的 v0.9.4.2 已撤回；本版本沿用同一签名，可直接覆盖安装 v0.9.4.1。
+- “我的 → 关于软件 → 开源项目与发布页”展示并打开 ch-xy/hongguo-android。
+- 本版本沿用同一签名，可直接覆盖安装 v0.9.4.3 及更早同签名版本。
 
 ### 排行榜与新剧
 - 电视版侧栏在“首页”与“发现”之间新增“排行榜”“新剧”入口。
