@@ -2,13 +2,13 @@
 
 ## 当前发布约定
 
-- GitHub 仓库：[OOIUa/hongguo-android](https://github.com/OOIUa/hongguo-android)。
+- GitHub 仓库：[ch-xy/hongguo-android](https://github.com/ch-xy/hongguo-android)。
 - 首个支持在线更新的版本：`0.3.0`，`versionCode=3`，tag 为 `v0.3.0`。
-- 当前正式版为 `0.9.3`，`versionCode=64`。支持从 0.9.3-beta.7（63）及更早的同签名版本直接覆盖升级。
-- 当前预发行版为 `0.9.4-beta.6`，`versionCode=70`。发布为 GitHub Pre-release，正式版更新入口保持 `0.9.3`。
+- 当前正式版为 `0.9.4.3`，`versionCode=73`，更新源为 `https://github.com/ch-xy/hongguo-android`。支持从 0.9.4.1（71）及更早的同签名版本直接覆盖升级；误指向其他仓库的 0.9.4.2 已撤回。
+- 0.9.4.x 版本由 fork 分支维护，`feature` 改动与发布说明随对应版本 tag 一同提交。
 - 账号功能仍处于测试阶段。发行说明需简要说明官网验证、固定批次片单及可选进度上报的使用范围，实际登录与同步结果需用本人账号核对。
 - 应用 ID：`com.hongguo.android`；自 0.9.4-beta.5 起最低系统为 API 24。
-- 支持 Beta 的手机版默认只检查正式版。用户在「我的 → 关于软件」开启「参与 Beta 版本更新」后，客户端额外检查同仓库最新发布且附有 `update.json` 的预发行版，并提示 `versionCode` 最高的兼容更新。Beta 检查失败时仍可发现正式版。 [正式版更新清单](https://github.com/OOIUa/hongguo-android/releases/latest/download/update.json)
+- 支持 Beta 的手机版默认只检查正式版。用户在「我的 → 关于软件」开启「参与 Beta 版本更新」后，客户端额外检查同仓库最新发布且附有 `update.json` 的预发行版，并提示 `versionCode` 最高的兼容更新。Beta 检查失败时仍可发现正式版。 [正式版更新清单](https://github.com/ch-xy/hongguo-android/releases/latest/download/update.json)
 - 自动检查开关开启时，每次重新启动应用在后台检查一次（0.7.1 起移除 24 小时间隔），有兼容新版才提醒；“我的”提供手动检查入口。下载与系统安装均需用户操作，更新窗口支持直连、三条加速线路及自动切换。
 
 0.1.x / 0.2.x 用户需手动覆盖安装一次支持在线更新的新版（0.3.0 及以后），才会获得后续在线更新入口。发布应使用既有相同签名，避免破坏现有安装与本机数据。
@@ -54,7 +54,7 @@
 | `apkUrl` | 本仓库 `releases/download/<tag>/<APK文件名>` 下的 HTTPS 地址，不带账号、query 或 fragment |
 | `sha256` | 最终 APK 文件的 64 位十六进制 SHA-256 |
 | `sizeBytes` | 最终 APK 的真实字节数，最大 150 MiB（157286400 字节） |
-| `minSdk` | 与 APK 的最低 Android API 一致，当前 Beta 为 24 |
+| `minSdk` | 与 APK 的最低 Android API 一致，当前为 24 |
 | `notes` | 字符串形式的更新说明 |
 | `publishedAt` | 可选发布时间字符串，建议使用 UTC ISO 8601 |
 
@@ -73,7 +73,7 @@ pwsh -File scripts/prepare-release.ps1
 - `update.json`：从实际 APK 提取的版本、大小、哈希和固定仓库下载地址。
 - `SHA256SUMS-<版本>.txt`：APK、源码 ZIP 和清单的 SHA-256。
 
-可通过 `-Apk`、`-OutputDirectory`、`-Repository` 显式调整输入和目标；本应用正式更新源保持 `OOIUa/hongguo-android`。后续发布还需更新脚本中的版本说明 `notes`，确认打包的源码 HEAD 与 APK 对应，再为该 HEAD 创建版本 tag。
+可通过 `-Apk`、`-OutputDirectory`、`-Repository` 显式调整输入和目标；本应用正式更新源保持 `ch-xy/hongguo-android`（`https://github.com/ch-xy/hongguo-android`）。后续发布还需更新脚本中的版本说明 `notes`，确认打包的源码 HEAD 与 APK 对应，再为该 HEAD 创建版本 tag。
 
 上传附件名必须与清单中的 `apkUrl` 完全一致。生成发布资产后，不要对 APK 再次签名或修改；如有变化，应重新执行检查及资产生成。
 
@@ -83,7 +83,7 @@ pwsh -File scripts/prepare-release.ps1
 2. 在该 tag 创建 release，可先保留为草稿，上传脚本生成的 APK、源码 ZIP、`update.json` 和 `SHA256SUMS-<版本>.txt`。签名公开指纹与版本说明也可一并提供，私钥始终留在本地。
 3. 确认该 tag 可以取得对应完整源码。应用按 GPL-3.0-only 分发，不能只上传 APK 而遗漏该版本的对应源码；来源和通知见 `THIRD_PARTY_NOTICES.md`。
 4. 使用 `v<APK 版本名>` 作为 tag。正式版发布为 Latest。Beta 版勾选 GitHub 的 **Set as a pre-release** 后发布，例如 `0.9.2-beta.1` 对应 `v0.9.2-beta.1`。上传的清单和 APK 都对应这个 tag。
-5. 匿名访问 `latest/download/update.json` 验证正式版清单。发布 Beta 时，另外确认 Releases API 返回预发行版及其 `update.json` 附件，匿名访问 `releases/download/<Beta tag>/update.json` 取得 Beta 清单，并核对 Latest 仍指向正式版。校验新清单指向的 tag、APK 文件名、文件大小和哈希。 [GitHub Releases API](https://api.github.com/repos/OOIUa/hongguo-android/releases)
+5. 匿名访问 `latest/download/update.json` 验证正式版清单。发布 Beta 时，另外确认 Releases API 返回预发行版及其 `update.json` 附件，匿名访问 `releases/download/<Beta tag>/update.json` 取得 Beta 清单，并核对 Latest 仍指向正式版。校验新清单指向的 tag、APK 文件名、文件大小和哈希。 [GitHub Releases API](https://api.github.com/repos/ch-xy/hongguo-android/releases)
 6. 在已装旧版本且签名一致的测试设备上，手动检查更新，核对显示版本、下载进度、安装来源权限、系统安装交接与安装后的数据保留。发布 Beta 时，在支持 Beta 的旧版本上分别关闭和开启「参与 Beta 版本更新」，确认关闭时只检查正式版，开启后能发现 `versionCode` 更高且兼容的 Beta。
 
 清单和 APK 均走匿名 HTTPS。客户端只接受 GitHub、其明确的 release asset 主机，以及 UpdateSources.kt 中固定的 `gh-proxy.com`、`ghfast.top`、`gh.monlor.com` 加速主机。代理请求只包装公开 GitHub Release 地址；不接受任意转发目标或嵌套代理，支持必要的 HTTPS 重定向。任何 GitHub 认证都只用于发布机器上的上传操作，不能嵌入 APK 或 update.json。

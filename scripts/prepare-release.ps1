@@ -62,6 +62,12 @@ try {
         sizeBytes = (Get-Item -LiteralPath (Join-Path $output $apkName)).Length
         minSdk = $minimum
         notes = @'
+### 更新地址修正
+- 在线更新地址修正为 https://github.com/ch-xy/hongguo-android ，检查更新、下载与安装均从本仓库 Release 获取。
+- 正式版更新清单：https://github.com/ch-xy/hongguo-android/releases/latest/download/update.json
+- “我的 → 关于软件 → 开源项目与发布页”同步展示并打开 ch-xy/hongguo-android。
+- 此前错误指向其他仓库的 v0.9.4.2 已撤回；本版本沿用同一签名，可直接覆盖安装 v0.9.4.1。
+
 ### 排行榜与新剧
 - 电视版侧栏在“首页”与“发现”之间新增“排行榜”“新剧”入口。
 - 排行榜支持全部 / 漫剧 / 真人剧 / AI 剧分类、子榜、筛选与自动分页，剧集可进入详情并正常播放。
@@ -73,12 +79,7 @@ try {
 - 增加下方选片轨高度，剧集名称最多显示三行，完整显示不再被截断。
 - 播放页左下角“播放 / 上一集 / 下一集 / 选集”四个按钮整体右移 10px，间距、样式与交互不变。
 
-### 更新
-- 更新地址切换为 aston314/hongguo-tv-releases 的 release，兼容其 update.json 发布清单；支持检查、下载与校验安装。
-- 该仓库的安装包为独立应用（包名 rocks.aston.hongguotv），系统会将其作为新应用安装，不会覆盖本应用。
-
 ### 说明
-- 本版本沿用 fork 版签名证书，可直接覆盖安装 v0.9.4.1。
 - 手机版及其他页面功能保持不变。
 '@
         publishedAt = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')

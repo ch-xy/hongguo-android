@@ -11,10 +11,10 @@ android {
         applicationId = "com.hongguo.android"
         minSdk = 24
         targetSdk = 36
-        versionCode = providers.gradleProperty("appVersionCode").orElse("72").get().toInt()
-        versionName = providers.gradleProperty("appVersionName").orElse("0.9.4.2").get()
-        buildConfigField("String", "UPDATE_REPOSITORY", "\"aston314/hongguo-tv-releases\"")
-        buildConfigField("String", "UPDATE_MANIFEST_URL", "\"https://github.com/aston314/hongguo-tv-releases/releases/latest/download/update.json\"")
+        versionCode = providers.gradleProperty("appVersionCode").orElse("73").get().toInt()
+        versionName = providers.gradleProperty("appVersionName").orElse("0.9.4.3").get()
+        buildConfigField("String", "UPDATE_REPOSITORY", "\"ch-xy/hongguo-android\"")
+        buildConfigField("String", "UPDATE_MANIFEST_URL", "\"https://github.com/ch-xy/hongguo-android/releases/latest/download/update.json\"")
         testInstrumentationRunner = "com.hongguo.android.HongguoTestRunner"
     }
     buildTypes {

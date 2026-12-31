@@ -198,7 +198,7 @@ class UpdateInstaller(context: Context) {
         }
         val archiveSigners = signerDigests(archive)
         if (update.isExternalPackage) {
-            // 独立应用（hongguo-tv 发布包）：签名无需与本应用一致，交由系统安装为新应用。
+            // 独立应用发布包：签名无需与本应用一致，交由系统安装为新应用。
             if (archiveSigners.isEmpty()) throw UpdateInstallException("更新包签名无效，无法安装")
         } else {
             val installedSigners = signerDigests(installedPackage())

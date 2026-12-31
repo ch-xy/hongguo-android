@@ -15,7 +15,7 @@ data class AppUpdate(
     val minSdk: Int,
     val notes: String,
     val publishedAt: String = "",
-    /** 目标 APK 的包名；与当前应用不同表示是独立应用（如 hongguo-tv 发布包），不能覆盖安装。 */
+    /** 目标 APK 的包名；与当前应用不同表示是独立应用，不能覆盖安装。 */
     val packageName: String = APPLICATION_ID,
 ) {
     /** Android's installed version code is authoritative; release names are display text. */
@@ -65,7 +65,7 @@ object UpdateManifestCodec {
     }
 
     /**
-     * hongguo-tv-releases 的 update.json：
+     * 兼容 hongguo-tv 风格的 update.json：
      * {schema, variant, package_name, version_code, version_name, min_sdk, size, sha256, download_url, release_notes, published_at}
      */
     private fun parseForkManifest(root: Map<String, Any?>, repository: String): AppUpdate {

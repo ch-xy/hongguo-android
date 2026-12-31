@@ -7,7 +7,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 class ForkUpdateManifestTest {
-    private val repository = "aston314/hongguo-tv-releases"
+    private val repository = "sample-owner/hongguo-tv"
     private val hash = "aB".repeat(32)
 
     private fun manifest(vararg changes: Pair<String, Any?>) = com.hongguo.api.util.Json.stringify(linkedMapOf<String, Any?>(

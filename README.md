@@ -8,27 +8,25 @@
 
 基于 Kotlin、Jetpack Compose 与 Media3 构建的原生 Android 客户端。<br>问题及需求反馈请提交issue，在此感谢各位提交的issue及PR。
 
-[![Release](https://img.shields.io/github/v/release/OOIUa/hongguo-android?label=Release&color=F15A2B)](https://github.com/OOIUa/hongguo-android/releases/latest) [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](#下载与安装) [![UI](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4)](#功能一览) [![License](https://img.shields.io/badge/License-GPL--3.0--only-blue)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/ch-xy/hongguo-android?label=Release&color=F15A2B)](https://github.com/ch-xy/hongguo-android/releases/latest) [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](#下载与安装) [![UI](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4)](#功能一览) [![License](https://img.shields.io/badge/License-GPL--3.0--only-blue)](LICENSE)
 
-[**下载 APK**](https://github.com/OOIUa/hongguo-android/releases/latest) · [iPhone 版](https://github.com/OOIUa/hongguo-ios) · [界面预览](#界面预览) · [使用说明](#快速上手) · [源码构建](#源码构建) · [反馈问题](https://github.com/OOIUa/hongguo-android/issues)
+[**下载 APK**](https://github.com/ch-xy/hongguo-android/releases/latest) · [iPhone 版](https://github.com/OOIUa/hongguo-ios) · [界面预览](#界面预览) · [使用说明](#快速上手) · [源码构建](#源码构建) · [反馈问题](https://github.com/ch-xy/hongguo-android/issues)
 
 </div>
 
 ## 下载与安装
 
-当前正式版为 **v0.9.3**（versionCode 64），支持 Android **8.0 / API 26** 及以上（手机、平板与 Android TV / 电视盒子通用单包）。
+当前正式版为 **v0.9.4.3**（versionCode 73），支持 Android **7.0 / API 24** 及以上（手机、平板与 Android TV / 电视盒子通用单包）。
 
-最新 Beta 版已将最低系统降至 **Android 7.0 / API 24**。Android 7 可使用电视模式和 MP4 下载，画中画与 3GP 封装需要 Android 8.0 或更高版本。
-
-体验新版可下载 [v0.9.4-beta.6](https://github.com/OOIUa/hongguo-android/releases/tag/v0.9.4-beta.6)（versionCode 70）。手机版也可在「我的 → 关于软件」开启「参与 Beta 版本更新」。下表提供正式版下载。
+本仓库为 fork 版本，应用内更新源指向 [ch-xy/hongguo-android](https://github.com/ch-xy/hongguo-android)，正式版更新清单为 `https://github.com/ch-xy/hongguo-android/releases/latest/download/update.json`。同签名旧版本（v0.9.4.1 及更早）可直接覆盖安装。
 
 | 下载方式 | 链接 |
 | --- | --- |
-| GitHub 直连 | [下载 v0.9.3 APK](https://github.com/OOIUa/hongguo-android/releases/download/v0.9.3/hongguo-android-0.9.3.apk) |
-| 加速线路 1 | [通过 gh-proxy.com 下载](https://gh-proxy.com/https://github.com/OOIUa/hongguo-android/releases/download/v0.9.3/hongguo-android-0.9.3.apk) |
-| 加速线路 2 | [通过 ghfast.top 下载](https://ghfast.top/https://github.com/OOIUa/hongguo-android/releases/download/v0.9.3/hongguo-android-0.9.3.apk) |
-| 加速线路 3 | [通过 gh.monlor.com 下载](https://gh.monlor.com/https://github.com/OOIUa/hongguo-android/releases/download/v0.9.3/hongguo-android-0.9.3.apk) |
-| 发布说明与源码 | [全部版本](https://github.com/OOIUa/hongguo-android/releases) · [v0.9.3 完整源码](https://github.com/OOIUa/hongguo-android/releases/download/v0.9.3/hongguo-android-0.9.3-source.zip) · [SHA-256 校验文件](https://github.com/OOIUa/hongguo-android/releases/download/v0.9.3/SHA256SUMS-0.9.3.txt) |
+| GitHub 直连 | [下载 v0.9.4.3 APK](https://github.com/ch-xy/hongguo-android/releases/download/v0.9.4.3/hongguo-android-0.9.4.3.apk) |
+| 加速线路 1 | [通过 gh-proxy.com 下载](https://gh-proxy.com/https://github.com/ch-xy/hongguo-android/releases/download/v0.9.4.3/hongguo-android-0.9.4.3.apk) |
+| 加速线路 2 | [通过 ghfast.top 下载](https://ghfast.top/https://github.com/ch-xy/hongguo-android/releases/download/v0.9.4.3/hongguo-android-0.9.4.3.apk) |
+| 加速线路 3 | [通过 gh.monlor.com 下载](https://gh.monlor.com/https://github.com/ch-xy/hongguo-android/releases/download/v0.9.4.3/hongguo-android-0.9.4.3.apk) |
+| 发布说明与源码 | [全部版本](https://github.com/ch-xy/hongguo-android/releases) · [v0.9.4.3 完整源码](https://github.com/ch-xy/hongguo-android/releases/download/v0.9.4.3/hongguo-android-0.9.4.3-source.zip) · [SHA-256 校验文件](https://github.com/ch-xy/hongguo-android/releases/download/v0.9.4.3/SHA256SUMS-0.9.4.3.txt) |
 
 下载后打开 APK，按 Android 系统提示完成安装。GitHub 连接不畅时可尝试加速线路，公共代理的可用性取决于网络与服务状态。
 
@@ -130,7 +128,7 @@ iOS 客户端独立托管在 [OOIUa/hongguo-ios](https://github.com/OOIUa/honggu
 
 更新窗口可手动指定线路，选择保存在本机。自动模式依次尝试 GitHub 直连、`gh-proxy.com`、`ghfast.top` 和 `gh.monlor.com`。下载中断或取消后会保留已下载的部分，重试同一版本时，支持续传的线路会接着下载。安装包下载完成后仍会校验完整性和签名。
 
-应用默认通过 `update.json` 检查正式版。手机版可在「我的 → 关于软件」开启「参与 Beta 版本更新」，同时检查预发行版。应用会提示 `versionCode` 更高且兼容当前系统的版本。关闭 Beta 更新后，已安装的 Beta 可在正式版的 `versionCode` 更高时覆盖升级。 [GitHub Releases](https://github.com/OOIUa/hongguo-android/releases) · [正式版更新清单](https://github.com/OOIUa/hongguo-android/releases/latest/download/update.json)
+应用默认通过 `update.json` 检查正式版。手机版可在「我的 → 关于软件」开启「参与 Beta 版本更新」，同时检查预发行版。应用会提示 `versionCode` 更高且兼容当前系统的版本。关闭 Beta 更新后，已安装的 Beta 可在正式版的 `versionCode` 更高时覆盖升级。 [GitHub Releases](https://github.com/ch-xy/hongguo-android/releases) · [正式版更新清单](https://github.com/ch-xy/hongguo-android/releases/latest/download/update.json)
 
 ## 本机预约（Beta）
 
@@ -158,7 +156,7 @@ iOS 客户端独立托管在 [OOIUa/hongguo-ios](https://github.com/OOIUa/honggu
 - 仓库已包含 **Gradle Wrapper**；首次构建需要联网下载 Gradle 与依赖。也可使用 Android Studio 打开项目。
 
 ```bash
-git clone https://github.com/OOIUa/hongguo-android.git
+git clone https://github.com/ch-xy/hongguo-android.git
 cd hongguo-android
 ```
 
@@ -216,7 +214,7 @@ scripts/prepare-release.ps1       # 发布资产生成脚本
 
 **如何反馈问题？**
 
-请在 [Issues](https://github.com/OOIUa/hongguo-android/issues) 提供应用版本、Android 版本、手机型号、复现步骤与错误截图。播放问题可补充剧名和集数，方便定位。
+请在 [Issues](https://github.com/ch-xy/hongguo-android/issues) 提供应用版本、Android 版本、手机型号、复现步骤与错误截图。播放问题可补充剧名和集数，方便定位。
 
 ## 来源与许可证
 
@@ -226,10 +224,10 @@ scripts/prepare-release.ps1       # 发布资产生成脚本
 
 ## Star History
 
-<a href="https://www.star-history.com/#OOIUa/hongguo-android&Date">
+<a href="https://www.star-history.com/#ch-xy/hongguo-android&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=OOIUa/hongguo-android&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=OOIUa/hongguo-android&type=Date" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=OOIUa/hongguo-android&type=Date" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=ch-xy/hongguo-android&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=ch-xy/hongguo-android&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=ch-xy/hongguo-android&type=Date" />
   </picture>
 </a>
