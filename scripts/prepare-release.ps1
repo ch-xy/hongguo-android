@@ -11,6 +11,11 @@ try {
     $sdk = $env:ANDROID_HOME
     if (-not $sdk) { throw 'Set ANDROID_HOME to the Android SDK directory.' }
     $buildTools = Join-Path $sdk 'build-tools/36.0.0'
+    if (-not (Test-Path -LiteralPath $buildTools)) {
+        $latest = Get-ChildItem -LiteralPath (Join-Path $sdk 'build-tools') -Directory | Sort-Object Name -Descending | Select-Object -First 1
+        if (-not $latest) { throw 'No Android build-tools installed.' }
+        $buildTools = $latest.FullName
+    }
     # Build Tools ship aapt.exe / apksigner.bat on Windows and aapt / apksigner on macOS and Linux.
     $onWindows = $PSVersionTable.PSEdition -eq 'Desktop' -or $IsWindows
     $aapt = Join-Path $buildTools ($(if ($onWindows) { 'aapt.exe' } else { 'aapt' }))
