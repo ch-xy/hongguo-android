@@ -331,7 +331,7 @@ internal fun TvCatalogGrid(
         state = layout,
         modifier = Modifier.fillMaxSize(),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
     ) {
         itemsIndexed(cards, key = { _, card -> card.id }) { index, card ->

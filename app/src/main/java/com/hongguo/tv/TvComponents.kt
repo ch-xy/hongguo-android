@@ -276,6 +276,7 @@ internal fun TvPosterCard(
     activeSpotlight: Boolean = false,
     removing: Boolean = false,
     titleMaxLines: Int = 1,
+    titleMinLines: Int = 1,
     onFocused: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -284,16 +285,24 @@ internal fun TvPosterCard(
     val artShape = RoundedCornerShape(10.dp)
     val scale by animateFloatAsState(if (focused) 1.06f else 1f, TvFocusSpring, label = "tvPosterScale")
 
+    // Keep the focusable bounds stable and scale only the inner content, so LazyGrid bring-into-view
+    // never scrolls the page while moving focus between cards.
     Column(
         modifier = modifier
             .zIndex(if (focused) 6f else 0f)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
             .onFocusChanged { state ->
                 val now = state.isFocused
                 if (now && !focused) onFocused?.invoke()
                 focused = now
                 dramaTracker?.update(dramaToken, now)
             }
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag("tv_card_${card.id}"),
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape)
             .background(if (focused) Color(0x1AFFFFFF) else Color.Transparent)
             .border(
@@ -305,9 +314,7 @@ internal fun TvPosterCard(
                 },
                 shape = shape,
             )
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(5.dp)
-            .testTag("tv_card_${card.id}"),
+            .padding(5.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Box(
@@ -397,6 +404,7 @@ internal fun TvPosterCard(
             fontWeight = if (focused) FontWeight.Bold else FontWeight.SemiBold,
             fontSize = 15.sp,
             lineHeight = 19.sp,
+            minLines = titleMinLines.coerceIn(1, titleMaxLines.coerceAtLeast(1)),
             maxLines = titleMaxLines.coerceAtLeast(1),
             overflow = TextOverflow.Ellipsis,
         )
@@ -408,6 +416,7 @@ internal fun TvPosterCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
     }
 }
 

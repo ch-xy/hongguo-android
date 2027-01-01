@@ -324,8 +324,8 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                             fontSize = 26.sp,
                             lineHeight = 31.sp,
                             fontWeight = FontWeight.Bold,
-                            minLines = 2,
-                            maxLines = 2,
+                            minLines = 1,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
 
@@ -333,8 +333,8 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                             text = card.summary,
                             fontSize = 14.sp,
                             lineHeight = 19.sp,
-                            minLines = 3,
-                            maxLines = 3,
+                            minLines = 4,
+                            maxLines = 4,
                             overflow = TextOverflow.Ellipsis,
                             color = Color(0xFFD5CDD0),
                         )
@@ -442,7 +442,8 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                                     badge = if (entry.episodeIndex > 0) "第 ${entry.episodeIndex} 集" else null,
                                     subtitle = sub,
                                     progress = progressFraction,
-                                    titleMaxLines = 3,
+                                    titleMaxLines = 2,
+                                    titleMinLines = 2,
                                 )
                             }
                         }
@@ -462,7 +463,8 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                                         .width(106.dp)
                                         .then(if (isCurrent) Modifier.focusRequester(entryFocus) else Modifier),
                                     activeSpotlight = isCurrent,
-                                    titleMaxLines = 3,
+                                    titleMaxLines = 2,
+                                    titleMinLines = 2,
                                     onFocused = {
                                         if (idx != current) {
                                             index = idx
