@@ -327,6 +327,9 @@ internal object UpdateRouteExecutor {
     }
 }
 
+/** Allow slow GitHub downloads for up to 45 minutes without meaningful progress before treating them as failed. */
+internal const val UPDATE_DOWNLOAD_STALL_TIMEOUT_NS = 45L * 60L * 1_000_000_000L
+
 /** Allow slow downloads to finish, but reject connections that only drip a few bytes forever. */
 internal class UpdateDownloadStallGuard(private val nanoTime: () -> Long = System::nanoTime) {
     private var progressAt = nanoTime()
@@ -337,7 +340,7 @@ internal class UpdateDownloadStallGuard(private val nanoTime: () -> Long = Syste
         if (totalBytes - progressBytes >= 4 * 1024) {
             progressBytes = totalBytes
             progressAt = now
-        } else if (now - progressAt >= 30_000_000_000L) {
+        } else if (now - progressAt >= UPDATE_DOWNLOAD_STALL_TIMEOUT_NS) {
             throw SocketTimeoutException("更新下载停滞，请稍后重试")
         }
     }

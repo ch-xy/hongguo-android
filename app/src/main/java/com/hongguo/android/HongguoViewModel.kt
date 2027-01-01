@@ -104,6 +104,7 @@ data class FeedState(
 /** TV 排行榜（fork 数据源）。 */
 data class ForkRankState(
     val selection: ForkRankSelection = ForkRankSelection(),
+    val draftPanel: String = "",
     val options: List<ForkRankOption> = emptyList(),
     val cards: List<DramaCard> = emptyList(),
     val loading: Boolean = false,
@@ -542,6 +543,7 @@ class HongguoViewModel internal constructor(application: Application, castTransp
         mutableState.update {
             it.copy(forkRank = it.forkRank.copy(
                 selection = ForkRankSelection(rankId, sub, ""),
+                draftPanel = "",
                 cards = emptyList(), hasMore = false, nextOffset = 0, sessionId = "",
                 loaded = false, error = null,
             ))
@@ -555,6 +557,7 @@ class HongguoViewModel internal constructor(application: Application, castTransp
         mutableState.update {
             it.copy(forkRank = it.forkRank.copy(
                 selection = it.forkRank.selection.copy(sub = subId, panel = ""),
+                draftPanel = "",
                 cards = emptyList(), hasMore = false, nextOffset = 0, sessionId = "",
                 loaded = false, error = null,
             ))
@@ -562,17 +565,45 @@ class HongguoViewModel internal constructor(application: Application, castTransp
         loadForkRank(append = false)
     }
 
-    fun selectForkRankPanel(panelId: String) {
+    fun selectForkRankPanelDraft(panelId: String) {
         val current = state.value.forkRank
-        if (current.selection.panel == panelId) return
+        val next = if (panelId.isBlank() || current.draftPanel == panelId) "" else panelId
+        if (current.draftPanel == next) return
+        mutableState.update {
+            it.copy(forkRank = it.forkRank.copy(draftPanel = next))
+        }
+    }
+
+    fun applyForkRankFilter() {
+        val panel = state.value.forkRank.draftPanel
         mutableState.update {
             it.copy(forkRank = it.forkRank.copy(
-                selection = it.forkRank.selection.copy(panel = panelId),
+                selection = it.forkRank.selection.copy(panel = panel),
                 cards = emptyList(), hasMore = false, nextOffset = 0, sessionId = "",
                 loaded = false, error = null,
             ))
         }
         loadForkRank(append = false)
+    }
+
+    fun resetForkRankFilter() {
+        mutableState.update { it.copy(forkRank = it.forkRank.copy(draftPanel = "")) }
+        applyForkRankFilter()
+    }
+
+    /** Drops unapplied ranking filter choices (e.g. dismissed without 查看结果). */
+    fun discardForkRankDraft() {
+        mutableState.update {
+            val applied = it.forkRank.selection.panel
+            if (it.forkRank.draftPanel == applied) it
+            else it.copy(forkRank = it.forkRank.copy(draftPanel = applied))
+        }
+    }
+
+    @Deprecated("Use selectForkRankPanelDraft and applyForkRankFilter")
+    fun selectForkRankPanel(panelId: String) {
+        mutableState.update { it.copy(forkRank = it.forkRank.copy(draftPanel = panelId)) }
+        applyForkRankFilter()
     }
 
     fun loadMoreForkRank() {

@@ -186,9 +186,10 @@ class UpdateArtifactChecksTest {
     @Test fun tinyDripWithoutMeaningfulProgressTriggersStallTimeout() {
         var now = 0L
         val guard = UpdateDownloadStallGuard { now }
-        now = 10_000_000_000L; guard.received(1)
-        now = 20_000_000_000L; guard.received(2)
-        now = 30_000_000_000L
+        now = 10 * 60 * 1_000_000_000L; guard.received(1)
+        now = 30 * 60 * 1_000_000_000L; guard.received(2)
+        assertTrue(UPDATE_DOWNLOAD_STALL_TIMEOUT_NS >= 30L * 60L * 1_000_000_000L)
+        now = UPDATE_DOWNLOAD_STALL_TIMEOUT_NS
         try {
             guard.received(3)
             fail("a near-stalled connection must time out")

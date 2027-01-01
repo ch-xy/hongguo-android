@@ -42,10 +42,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.isSecondaryPressed
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -72,7 +68,7 @@ class TvActivity : ComponentActivity() {
     internal var navigationMenuAction: (() -> Unit)? = null
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_MENU && event.repeatCount == 0) {
+        if (event.repeatCount == 0 && (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_M)) {
             navigationMenuAction?.let {
                 it()
                 return true
@@ -115,6 +111,14 @@ class TvActivity : ComponentActivity() {
         }
     }
 }
+
+private fun androidx.compose.ui.input.key.KeyEvent.isMenuToggleKey(): Boolean =
+    type == KeyEventType.KeyDown && nativeKeyEvent.repeatCount == 0 &&
+        (key == Key.Menu || nativeKeyEvent.keyCode == KeyEvent.KEYCODE_MENU)
+
+private fun androidx.compose.ui.input.key.KeyEvent.isKeyboardMenuToggleKey(): Boolean =
+    type == KeyEventType.KeyDown && nativeKeyEvent.repeatCount == 0 &&
+        nativeKeyEvent.keyCode == KeyEvent.KEYCODE_M
 
 private val CollapsedRailWidth = 70.dp
 private val ExpandedRailWidth = 192.dp
@@ -256,22 +260,16 @@ private fun TelevisionApp(activity: TvActivity, model: HongguoViewModel) {
                 .fillMaxSize()
                 .background(TvPalette.Canvas)
                 .onPreviewKeyEvent { ev ->
-                    if ((ev.key == Key.Menu || ev.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_MENU) &&
-                        ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 0) {
+                    if (ev.isMenuToggleKey()) {
                         toggleRail()
                         true
                     } else false
                 }
-                .pointerInput(tab) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
-                                toggleRail()
-                                event.changes.forEach { it.consume() }
-                            }
-                        }
-                    }
+                .onKeyEvent { ev ->
+                    if (ev.isKeyboardMenuToggleKey()) {
+                        toggleRail()
+                        true
+                    } else false
                 },
         ) {
             // Content area keeps a stable start margin equal to the collapsed rail so expanding never reflows layout.
@@ -283,8 +281,13 @@ private fun TelevisionApp(activity: TvActivity, model: HongguoViewModel) {
                         .focusRequester(contentGroup)
                         .focusGroup()
                         .onPreviewKeyEvent { ev ->
-                            if ((ev.key == Key.Menu || ev.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_MENU) &&
-                                ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 0) {
+                            if (ev.isMenuToggleKey()) {
+                                toggleRail()
+                                true
+                            } else false
+                        }
+                        .onKeyEvent { ev ->
+                            if (ev.isKeyboardMenuToggleKey()) {
                                 toggleRail()
                                 true
                             } else false
@@ -350,8 +353,13 @@ private fun TelevisionApp(activity: TvActivity, model: HongguoViewModel) {
                     }
                     .focusGroup()
                     .onPreviewKeyEvent { ev ->
-                        if ((ev.key == Key.Menu || ev.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_MENU) &&
-                            ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 0) {
+                        if (ev.isMenuToggleKey()) {
+                            toggleRail()
+                            true
+                        } else false
+                    }
+                    .onKeyEvent { ev ->
+                        if (ev.isKeyboardMenuToggleKey()) {
                             toggleRail()
                             true
                         } else false

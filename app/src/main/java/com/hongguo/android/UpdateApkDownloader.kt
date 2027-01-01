@@ -86,7 +86,7 @@ internal class UpdateApkDownloader(
                 connection.instanceFollowRedirects = false
                 connection.useCaches = false
                 connection.connectTimeout = if (route.source == UpdateSource.DIRECT) 5_000 else 8_000
-                connection.readTimeout = 15_000
+                connection.readTimeout = (UPDATE_DOWNLOAD_STALL_TIMEOUT_NS / 1_000_000L).toInt()
                 connection.requestMethod = "GET"
                 connection.setRequestProperty("User-Agent", "Hongguo-Android-Updater")
                 connection.setRequestProperty("Accept", "application/octet-stream")

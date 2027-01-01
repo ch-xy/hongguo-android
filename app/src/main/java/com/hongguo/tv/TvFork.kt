@@ -64,11 +64,18 @@ internal fun ForkRanking(
     val subOptions = activeTop.children
     val activeSub = subOptions.firstOrNull { it.id == rank.selection.sub }
     val panels = activeSub?.panels.orEmpty()
-    val panelLabel = remember(panels, rank.selection.panel) {
-        if (rank.selection.panel.isEmpty()) null else panels.firstNotNullOfOrNull { group ->
+    val appliedLabels = remember(panels, rank.selection.panel) {
+        if (rank.selection.panel.isEmpty()) emptyList()
+        else panels.mapNotNull { group ->
             group.options.firstOrNull { it.id == rank.selection.panel && it.id.isNotEmpty() }
                 ?.let { "${group.label}：${it.label}" }
         }
+    }
+
+    fun closeFilters(apply: Boolean) {
+        if (apply) model.applyForkRankFilter() else model.discardForkRankDraft()
+        filtersOpen = false
+        restoreFilter = true
     }
 
     DramaBackToTabHandler(dramaFocus) { runCatching { selectedTabFocus.requestFocus() } }
@@ -95,16 +102,14 @@ internal fun ForkRanking(
                 )
             }
             Spacer(Modifier.weight(1f))
-            if (panels.isNotEmpty()) {
-                TvButton(
-                    label = if (panelLabel != null) "筛选 (1)" else "筛选",
-                    onClick = { filtersOpen = true },
-                    modifier = Modifier.focusRequester(filterFocus).testTag("tv_fork_rank_filter"),
-                    selected = panelLabel != null,
-                    icon = AppIcons.Tune,
-                    compact = true,
-                )
-            }
+            TvButton(
+                label = if (appliedLabels.isNotEmpty()) "筛选 (${appliedLabels.size})" else "筛选",
+                onClick = { filtersOpen = true },
+                modifier = Modifier.focusRequester(filterFocus).testTag("tv_fork_rank_filter"),
+                selected = appliedLabels.isNotEmpty(),
+                icon = AppIcons.Tune,
+                compact = true,
+            )
         }
 
         Row(
@@ -121,15 +126,20 @@ internal fun ForkRanking(
             }
         }
 
-        if (panelLabel != null) {
-            Text(
-                text = "当前筛选：$panelLabel",
-                color = TvPalette.Peach,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        if (appliedLabels.isNotEmpty()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "当前条件：${appliedLabels.joinToString(" · ")}",
+                    color = TvPalette.Peach,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
 
         key(rank.selection.rank, rank.selection.sub, rank.selection.panel) {
@@ -150,11 +160,12 @@ internal fun ForkRanking(
     }
 
     if (filtersOpen) {
+        val applyFocus = remember { FocusRequester() }
         TvSideSheet(
-            title = "榜单筛选",
-            onDismiss = { filtersOpen = false; restoreFilter = true },
+            title = "筛选条件",
+            onDismiss = { closeFilters(false) },
             widthFraction = 0.50f,
-            subtitle = "${activeSub?.label.orEmpty()} · 选择后立即生效",
+            subtitle = "选择条件后点击查看结果",
         ) {
             Column(
                 modifier = Modifier.fillMaxSize().testTag("tv_fork_rank_filters"),
@@ -162,16 +173,39 @@ internal fun ForkRanking(
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TvButton(
-                        label = "默认排序",
-                        onClick = { model.selectForkRankPanel(""); filtersOpen = false; restoreFilter = true },
-                        selected = rank.selection.panel.isEmpty(),
+                        label = "查看结果",
+                        onClick = { closeFilters(true) },
+                        modifier = Modifier.focusRequester(applyFocus),
+                        primary = true,
                         compact = true,
                     )
                     TvButton(
-                        label = "关闭",
-                        onClick = { filtersOpen = false; restoreFilter = true },
+                        label = "重置",
+                        onClick = {
+                            model.resetForkRankFilter()
+                            filtersOpen = false
+                            restoreFilter = true
+                        },
                         compact = true,
                     )
+                    TvButton(
+                        label = "取消",
+                        onClick = { closeFilters(false) },
+                        compact = true,
+                    )
+                }
+                if (rank.loading && panels.isEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = TvPalette.Peach)
+                        Text("正在加载筛选项…", color = TvPalette.Muted, fontSize = 14.sp)
+                    }
+                }
+                rank.error?.takeIf { panels.isEmpty() }?.let { issue ->
+                    Text(issue, color = TvPalette.DangerInk, fontSize = 14.sp)
+                    TvButton("重试", model::reloadForkRank, compact = true)
+                }
+                if (!rank.loading && rank.error == null && panels.isEmpty()) {
+                    Text("当前榜单暂无筛选条件", color = TvPalette.Muted, fontSize = 14.sp)
                 }
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -189,18 +223,18 @@ internal fun ForkRanking(
                                     val value = option.id
                                     TvChip(
                                         label = option.label.ifBlank { "全部" },
-                                        selected = rank.selection.panel == value,
-                                        onClick = {
-                                            model.selectForkRankPanel(value)
-                                            filtersOpen = false
-                                            restoreFilter = true
-                                        },
+                                        selected = rank.draftPanel == value,
+                                        onClick = { model.selectForkRankPanelDraft(value) },
                                     )
                                 }
                             }
                         }
                     }
                 }
+            }
+            LaunchedEffect(Unit) {
+                withFrameNanos { }
+                runCatching { applyFocus.requestFocus() }
             }
         }
     }
