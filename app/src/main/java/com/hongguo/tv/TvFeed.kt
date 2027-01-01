@@ -212,8 +212,6 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
     DramaBackToTabHandler(dramaFocus) { runCatching { selectedTabFocus.requestFocus() } }
     CompositionLocalProvider(LocalDramaFocusTracker provides dramaFocus) {
     Box(Modifier.fillMaxSize()) {
-        TvAmbientBackdrop(card?.cover, alpha = 0.36f)
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -326,20 +324,20 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                             fontSize = 26.sp,
                             lineHeight = 31.sp,
                             fontWeight = FontWeight.Bold,
+                            minLines = 2,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
 
-                        if (card.summary.isNotBlank()) {
-                            Text(
-                                text = card.summary,
-                                fontSize = 14.sp,
-                                lineHeight = 19.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                color = Color(0xFFD5CDD0),
-                            )
-                        }
+                        Text(
+                            text = card.summary,
+                            fontSize = 14.sp,
+                            lineHeight = 19.sp,
+                            minLines = 3,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            color = Color(0xFFD5CDD0),
+                        )
 
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),

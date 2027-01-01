@@ -471,10 +471,11 @@ private fun TelevisionApp(activity: TvActivity, model: HongguoViewModel) {
             }
 
             // Contextual remote hints at bottom-right (the home page merges its hints into the poster rail header)
+            val hintsRemoved = tab in setOf(AppTab.FORK_RANK, AppTab.FORK_NEW_DRAMA, AppTab.CATEGORY, AppTab.SEARCH)
             val hintText: String? = when {
+                hintsRemoved -> null
                 railExpanded -> "↑/↓ 切换栏目 · OK 选中并收起 · 返回 退出"
                 tab == AppTab.HOME -> null
-                tab == AppTab.SEARCH -> "方向键 键盘选字/浏览 · OK 确认 · 菜单键 侧栏"
                 isSubPage -> "方向键 浏览 · OK 确认 · 返回 上一级"
                 else -> "方向键 浏览 · OK 确认 · 菜单键 侧栏"
             }

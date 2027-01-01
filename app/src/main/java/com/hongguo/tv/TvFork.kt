@@ -349,7 +349,7 @@ private fun ForkCalendarBoard(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().testTag("tv_fork_calendar"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
         ) {
             itemsIndexed(state.items, key = { _, item -> item.key }) { index, item ->
