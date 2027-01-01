@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -33,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -40,6 +42,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -59,9 +65,21 @@ import com.hongguo.account.AccountSessionStatus
 import com.hongguo.account.AccountViewModel
 import com.hongguo.android.*
 import com.hongguo.android.R
+import kotlinx.coroutines.launch
 
 class TvActivity : ComponentActivity() {
     private var pendingOpenReservations by mutableStateOf(false)
+    internal var navigationMenuAction: (() -> Unit)? = null
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_MENU && event.repeatCount == 0) {
+            navigationMenuAction?.let {
+                it()
+                return true
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -119,7 +137,7 @@ private val sections = listOf(
 )
 
 @Composable
-private fun TelevisionApp(activity: ComponentActivity, model: HongguoViewModel) {
+private fun TelevisionApp(activity: TvActivity, model: HongguoViewModel) {
     val account: AccountViewModel = viewModel()
     val updateModel: UpdateViewModel = viewModel()
     val state by model.state.collectAsStateWithLifecycle()
@@ -162,14 +180,37 @@ private fun TelevisionApp(activity: ComponentActivity, model: HongguoViewModel) 
         val entry = remember(tab) { FocusRequester() }
         val contentGroup = remember(tab) { FocusRequester() }
         val railTargets = remember { sections.associate { it.tab to FocusRequester() } }
+        var railExpanded by remember { mutableStateOf(false) }
         var railFocused by remember { mutableStateOf(false) }
         var lastExitBackAt by remember { mutableLongStateOf(0L) }
+        val scope = rememberCoroutineScope()
 
         fun enterContent(): Boolean = runCatching { entry.requestFocus() }.getOrDefault(false) ||
             runCatching { contentGroup.requestFocus() }.getOrDefault(false)
 
         fun focusRail() {
-            runCatching { railTargets.getValue(active).requestFocus() }
+            railExpanded = true
+            scope.launch {
+                repeat(3) {
+                    withFrameNanos { }
+                    if (runCatching { railTargets.getValue(active).requestFocus() }.getOrDefault(false)) return@launch
+                }
+            }
+        }
+
+        fun toggleRail() {
+            if (railExpanded) {
+                railExpanded = false
+                enterContent()
+            } else {
+                focusRail()
+            }
+        }
+
+        DisposableEffect(activity, tab) {
+            val action = { toggleRail() }
+            activity.navigationMenuAction = action
+            onDispose { if (activity.navigationMenuAction === action) activity.navigationMenuAction = null }
         }
 
         // Unified TV Back hierarchy:
@@ -205,12 +246,34 @@ private fun TelevisionApp(activity: ComponentActivity, model: HongguoViewModel) 
         }
 
         val railWidth by animateDpAsState(
-            targetValue = if (railFocused) ExpandedRailWidth else CollapsedRailWidth,
+            targetValue = if (railExpanded) ExpandedRailWidth else CollapsedRailWidth,
             animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
             label = "tvRailWidth",
         )
 
-        Box(Modifier.fillMaxSize().background(TvPalette.Canvas)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(TvPalette.Canvas)
+                .onPreviewKeyEvent { ev ->
+                    if ((ev.key == Key.Menu || ev.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_MENU) &&
+                        ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 0) {
+                        toggleRail()
+                        true
+                    } else false
+                }
+                .pointerInput(tab) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                                toggleRail()
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
+                    }
+                },
+        ) {
             // Content area keeps a stable start margin equal to the collapsed rail so expanding never reflows layout.
             pages.SaveableStateProvider(tab.name) {
                 Box(
@@ -218,11 +281,17 @@ private fun TelevisionApp(activity: ComponentActivity, model: HongguoViewModel) 
                         .fillMaxSize()
                         .padding(start = CollapsedRailWidth)
                         .focusRequester(contentGroup)
-                        .focusGroup(),
+                        .focusGroup()
+                        .onPreviewKeyEvent { ev ->
+                            if ((ev.key == Key.Menu || ev.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_MENU) &&
+                                ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 0) {
+                                toggleRail()
+                                true
+                            } else false
+                        },
                 ) {
                     CompositionLocalProvider(
                         LocalRailFocused provides railFocused,
-                        LocalFocusRail provides ::focusRail,
                     ) {
                         // The home page hides its bottom-right hint bar, so it can reclaim the
                         // vertical margins for the spotlight stage and the poster rail.
@@ -240,7 +309,7 @@ private fun TelevisionApp(activity: ComponentActivity, model: HongguoViewModel) 
                             when (tab) {
                                 AppTab.HOME, AppTab.CATEGORY, AppTab.SEARCH, AppTab.RANK,
                                 AppTab.FORK_RANK, AppTab.FORK_NEW_DRAMA ->
-                                    TvBrowse(state, model, entry, ::focusRail)
+                                    TvBrowse(state, model, entry)
                                 else -> TvLibrary(
                                     state = state,
                                     model = model,
@@ -265,17 +334,28 @@ private fun TelevisionApp(activity: ComponentActivity, model: HongguoViewModel) 
                     .background(
                         Brush.horizontalGradient(
                             0f to TvPalette.Rail.copy(alpha = 0.99f),
-                            0.88f to TvPalette.Rail.copy(alpha = if (railFocused) 0.97f else 0.94f),
-                            1f to TvPalette.Rail.copy(alpha = if (railFocused) 0.90f else 0.86f),
+                            0.88f to TvPalette.Rail.copy(alpha = if (railExpanded) 0.97f else 0.94f),
+                            1f to TvPalette.Rail.copy(alpha = if (railExpanded) 0.90f else 0.86f),
                         ),
                     )
                     .border(
                         width = 1.dp,
-                        color = if (railFocused) Color(0x22FFFFFF) else Color(0x10FFFFFF),
+                        color = if (railExpanded) Color(0x22FFFFFF) else Color(0x10FFFFFF),
                     )
                     .padding(horizontal = 10.dp, vertical = 24.dp)
-                    .onFocusChanged { railFocused = it.hasFocus }
+                    .onFocusChanged {
+                        val wasFocused = railFocused
+                        railFocused = it.hasFocus
+                        if (wasFocused && !it.hasFocus) railExpanded = false
+                    }
                     .focusGroup()
+                    .onPreviewKeyEvent { ev ->
+                        if ((ev.key == Key.Menu || ev.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_MENU) &&
+                            ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 0) {
+                            toggleRail()
+                            true
+                        } else false
+                    }
                     .testTag("tv_nav_rail"),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -288,7 +368,7 @@ private fun TelevisionApp(activity: ComponentActivity, model: HongguoViewModel) 
                 ) {
                     Image(painterResource(R.drawable.ic_logo), null, Modifier.size(34.dp))
                     AnimatedVisibility(
-                        visible = railFocused,
+                        visible = railExpanded,
                         enter = fadeIn(tween(150)),
                         exit = fadeOut(tween(100)),
                     ) {
@@ -302,6 +382,7 @@ private fun TelevisionApp(activity: ComponentActivity, model: HongguoViewModel) 
                 sections.forEach { dest ->
                     val isCurrent = active == dest.tab
                     val open = {
+                        railExpanded = false
                         if (tab != dest.tab) model.selectTab(dest.tab)
                         else enterContent()
                         Unit
@@ -346,6 +427,7 @@ private fun TelevisionApp(activity: ComponentActivity, model: HongguoViewModel) 
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer { scaleX = itemScale; scaleY = itemScale }
+                                .focusProperties { canFocus = railExpanded }
                                 .focusRequester(railTargets.getValue(dest.tab))
                                 .onFocusChanged { itemFocused = it.isFocused }
                                 .onPreviewKeyEvent {
@@ -370,7 +452,7 @@ private fun TelevisionApp(activity: ComponentActivity, model: HongguoViewModel) 
                                 tint = itemInk,
                             )
                             AnimatedVisibility(
-                                visible = railFocused,
+                                visible = railExpanded,
                                 enter = fadeIn(tween(150)),
                                 exit = fadeOut(tween(90)),
                             ) {
@@ -390,16 +472,17 @@ private fun TelevisionApp(activity: ComponentActivity, model: HongguoViewModel) 
 
             // Contextual remote hints at bottom-right (the home page merges its hints into the poster rail header)
             val hintText: String? = when {
-                railFocused -> "↑/↓ 切换栏目 · →/OK 进入内容 · 返回 退出"
+                railExpanded -> "↑/↓ 切换栏目 · OK 选中并收起 · 返回 退出"
                 tab == AppTab.HOME -> null
-                tab == AppTab.SEARCH -> "方向键 键盘选字/浏览 · OK 确认 · 最左 ← 或返回 侧栏"
+                tab == AppTab.SEARCH -> "方向键 键盘选字/浏览 · OK 确认 · 菜单键 侧栏"
                 isSubPage -> "方向键 浏览 · OK 确认 · 返回 上一级"
-                else -> "方向键 浏览 · OK 确认 · 最左 ← 或返回 侧栏"
+                else -> "方向键 浏览 · OK 确认 · 菜单键 侧栏"
             }
             if (hintText != null) TvKeyHintsBar(hintText, Modifier.align(Alignment.BottomEnd))
 
             LaunchedEffect(tab) {
                 withFrameNanos { }
+                railExpanded = false
                 if (!enterContent()) focusRail()
             }
         }

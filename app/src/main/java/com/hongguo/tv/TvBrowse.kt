@@ -34,15 +34,15 @@ internal fun TvBrowse(
     state: HongguoUiState,
     model: HongguoViewModel,
     entryFocus: FocusRequester,
-    focusRail: (() -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") focusRail: (() -> Unit)? = null,
 ) {
     when (state.tab) {
-        AppTab.HOME -> TvHome(state, model, entryFocus, focusRail)
-        AppTab.FORK_RANK -> ForkRanking(state, model, entryFocus, focusRail)
-        AppTab.FORK_NEW_DRAMA -> ForkNewDrama(state, model, entryFocus, focusRail)
-        AppTab.CATEGORY -> Discover(state, model, entryFocus, focusRail)
-        AppTab.RANK -> Ranking(state, model, entryFocus, focusRail)
-        AppTab.SEARCH -> TvSearchWorkspace(state, model, entryFocus, focusRail)
+        AppTab.HOME -> TvHome(state, model, entryFocus)
+        AppTab.FORK_RANK -> ForkRanking(state, model, entryFocus)
+        AppTab.FORK_NEW_DRAMA -> ForkNewDrama(state, model, entryFocus)
+        AppTab.CATEGORY -> Discover(state, model, entryFocus)
+        AppTab.RANK -> Ranking(state, model, entryFocus)
+        AppTab.SEARCH -> TvSearchWorkspace(state, model, entryFocus)
         else -> Unit
     }
 }
@@ -62,10 +62,11 @@ private fun Discover(
     state: HongguoUiState,
     model: HongguoViewModel,
     entry: FocusRequester,
-    focusRail: (() -> Unit)?,
 ) {
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     val filterFocus = remember { FocusRequester() }
+    val selectedTabFocus = remember { FocusRequester() }
+    val dramaFocus = remember { DramaFocusTracker() }
     var restoreFilter by rememberSaveable { mutableStateOf(false) }
 
     fun closeFilters(apply: Boolean) {
@@ -82,6 +83,8 @@ private fun Discover(
         }
     }
 
+    DramaBackToTabHandler(dramaFocus) { runCatching { selectedTabFocus.requestFocus() } }
+    CompositionLocalProvider(LocalDramaFocusTracker provides dramaFocus) {
     Column(
         modifier = Modifier.fillMaxSize().testTag("tv_discover"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -101,12 +104,7 @@ private fun Discover(
                     selected = selected,
                     onClick = { model.changeGenre(genre) },
                     modifier = Modifier
-                        .then(if (selected) Modifier.focusRequester(entry) else Modifier)
-                        .onPreviewKeyEvent { ev ->
-                            if (idx == 0 && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft && focusRail != null) {
-                                focusRail(); true
-                            } else false
-                        },
+                        .then(if (selected) Modifier.focusRequester(entry).focusRequester(selectedTabFocus) else Modifier),
                 )
             }
             TvChip(
@@ -154,9 +152,9 @@ private fun Discover(
                 hasMore = feed.hasMore,
                 more = model::loadMoreBrowse,
                 empty = "当前分类没有剧集",
-                focusRail = focusRail,
             )
         }
+    }
     }
 
     if (filtersOpen) {
@@ -245,8 +243,11 @@ private fun Ranking(
     state: HongguoUiState,
     model: HongguoViewModel,
     entry: FocusRequester,
-    focusRail: (() -> Unit)?,
 ) {
+    val selectedTabFocus = remember { FocusRequester() }
+    val dramaFocus = remember { DramaFocusTracker() }
+    DramaBackToTabHandler(dramaFocus) { runCatching { selectedTabFocus.requestFocus() } }
+    CompositionLocalProvider(LocalDramaFocusTracker provides dramaFocus) {
     Column(
         modifier = Modifier.fillMaxSize().testTag("tv_rank"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -268,12 +269,7 @@ private fun Ranking(
                         selected = selected,
                         onClick = { model.selectRankBoard(board) },
                         modifier = Modifier
-                            .then(if (selected) Modifier.focusRequester(entry) else Modifier)
-                            .onPreviewKeyEvent { ev ->
-                                if (idx == 0 && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft && focusRail != null) {
-                                    focusRail(); true
-                                } else false
-                            },
+                            .then(if (selected) Modifier.focusRequester(entry).focusRequester(selectedTabFocus) else Modifier),
                     )
                 }
             }
@@ -291,9 +287,9 @@ private fun Ranking(
                 more = model::loadMoreRank,
                 empty = "暂无榜单内容",
                 ranks = ranks,
-                focusRail = focusRail,
             )
         }
+    }
     }
 }
 
@@ -313,7 +309,7 @@ internal fun TvCatalogGrid(
     empty: String,
     ranks: Map<String, Int> = emptyMap(),
     firstFocus: FocusRequester? = null,
-    focusRail: (() -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") focusRail: (() -> Unit)? = null,
     columns: GridCells = GridCells.Adaptive(minSize = 148.dp),
 ) {
     var returnId by rememberSaveable { mutableStateOf("") }
@@ -349,12 +345,7 @@ internal fun TvCatalogGrid(
             TvPosterCard(
                 card = card,
                 onClick = { returnId = card.id; open(card) },
-                modifier = extra.onPreviewKeyEvent { ev ->
-                    // Let leftmost cards cleanly jump back to the breathing rail if focus has no left sibling
-                    if (index == 0 && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft && focusRail != null) {
-                        focusRail(); true
-                    } else false
-                },
+                modifier = extra,
                 rank = ranks[card.id],
             )
             if (isReturn) {

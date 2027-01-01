@@ -136,15 +136,20 @@ private fun terms(card: DramaCard): Set<String> =
         .flatMap { word -> if (word.length > 1) word.windowed(2) else emptyList() }.toSet()
 
 @Composable
-internal fun TvHome(state: HongguoUiState, model: HongguoViewModel, entryFocus: FocusRequester, focusRail: (() -> Unit)?) {
+internal fun TvHome(
+    state: HongguoUiState,
+    model: HongguoViewModel,
+    entryFocus: FocusRequester,
+    @Suppress("UNUSED_PARAMETER") focusRail: (() -> Unit)? = null,
+) {
     val application = LocalContext.current.applicationContext as HongguoApplication
     val account by application.accountRepository.state.collectAsStateWithLifecycle()
     val owner = account.profile?.id?.takeIf { account.sessionStatus == AccountSessionStatus.LOGGED_IN }.orEmpty()
-    key(owner, state.homeFeed) { HomeChannel(state, model, entryFocus, focusRail) }
+    key(owner, state.homeFeed) { HomeChannel(state, model, entryFocus) }
 }
 
 @Composable
-private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFocus: FocusRequester, focusRail: (() -> Unit)?) {
+private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFocus: FocusRequester) {
     val feed = state.home
     var index by rememberSaveable { mutableIntStateOf(0) }
     var cursor by rememberSaveable { mutableStateOf("") }
@@ -153,6 +158,8 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
         mutableStateOf(emptyList<String>())
     }
     var preferred by rememberSaveable { mutableStateOf("") }
+    val selectedTabFocus = remember { FocusRequester() }
+    val dramaFocus = remember { DramaFocusTracker() }
 
     val visible = remember(feed.items, hidden) { feed.items.filterNot { it.id in hidden } }
     val ordered = remember(visible, preferred) {
@@ -202,6 +209,8 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
         model.playDrama(targetCard)
     }
 
+    DramaBackToTabHandler(dramaFocus) { runCatching { selectedTabFocus.requestFocus() } }
+    CompositionLocalProvider(LocalDramaFocusTracker provides dramaFocus) {
     Box(Modifier.fillMaxSize()) {
         TvAmbientBackdrop(card?.cover, alpha = 0.36f)
 
@@ -219,19 +228,16 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 homeChannels.forEachIndexed { idx, (channel, title) ->
+                    val selected = !continueMode && channel == state.homeFeed
                     val target = if (card == null && state.homeFeed == channel) Modifier.focusRequester(entryFocus) else Modifier
                     TvChip(
                         label = title,
-                        selected = !continueMode && channel == state.homeFeed,
+                        selected = selected,
                         onClick = {
                             continueMode = false
                             model.selectHomeFeed(channel)
                         },
-                        modifier = target.onPreviewKeyEvent {
-                            if (idx == 0 && it.type == KeyEventType.KeyDown && it.key == Key.DirectionLeft && focusRail != null) {
-                                focusRail(); true
-                            } else false
-                        },
+                        modifier = target.then(if (selected) Modifier.focusRequester(selectedTabFocus) else Modifier),
                     )
                 }
                 if (state.history.isNotEmpty()) {
@@ -240,7 +246,9 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                         selected = continueMode,
                         badge = "${state.history.size}",
                         onClick = { continueMode = !continueMode },
-                        modifier = Modifier.testTag("tv_feed_continue"),
+                        modifier = Modifier
+                            .then(if (continueMode) Modifier.focusRequester(selectedTabFocus) else Modifier)
+                            .testTag("tv_feed_continue"),
                     )
                 }
                 Spacer(Modifier.weight(1f))
@@ -340,13 +348,7 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                             TvButton(
                                 label = "观看正片",
                                 onClick = { playCard(card) },
-                                modifier = Modifier
-                                    .testTag("tv_feed_play")
-                                    .onPreviewKeyEvent { ev ->
-                                        if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft && focusRail != null) {
-                                            focusRail(); true
-                                        } else false
-                                    },
+                                modifier = Modifier.testTag("tv_feed_play"),
                                 primary = true,
                                 icon = AppIcons.PlayFilled,
                             )
@@ -410,7 +412,7 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = if (continueMode) "按确认键续播上次进度" else "←/→ 横向选片并自动试看 · OK 立即播放 · ↑ 舞台操作 · 返回 侧栏",
+                            text = if (continueMode) "按确认键续播上次进度" else "←/→ 横向选片并自动试看 · OK 立即播放 · ↑ 舞台操作 · 菜单键 侧栏",
                             color = TvPalette.Muted,
                             fontSize = 12.5.sp,
                             maxLines = 1,
@@ -438,13 +440,7 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                                 TvPosterCard(
                                     card = entry.card,
                                     onClick = { model.openLibrary(entry) },
-                                    modifier = Modifier
-                                        .width(106.dp)
-                                        .onPreviewKeyEvent { ev ->
-                                            if (idx == 0 && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft && focusRail != null) {
-                                                focusRail(); true
-                                            } else false
-                                        },
+                                    modifier = Modifier.width(106.dp),
                                     badge = if (entry.episodeIndex > 0) "第 ${entry.episodeIndex} 集" else null,
                                     subtitle = sub,
                                     progress = progressFraction,
@@ -466,12 +462,7 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                                     onClick = { playCard(item) },
                                     modifier = Modifier
                                         .width(106.dp)
-                                        .then(if (isCurrent) Modifier.focusRequester(entryFocus) else Modifier)
-                                        .onPreviewKeyEvent { ev ->
-                                            if (idx == 0 && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft && focusRail != null) {
-                                                focusRail(); true
-                                            } else false
-                                        },
+                                        .then(if (isCurrent) Modifier.focusRequester(entryFocus) else Modifier),
                                     activeSpotlight = isCurrent,
                                     titleMaxLines = 3,
                                     onFocused = {
@@ -487,6 +478,7 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                 }
             }
         }
+    }
     }
 }
 

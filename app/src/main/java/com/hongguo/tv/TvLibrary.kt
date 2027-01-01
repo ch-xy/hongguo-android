@@ -108,7 +108,6 @@ private fun MyPage(
     val user by account.state.collectAsStateWithLifecycle()
     val signed = user.sessionStatus == AccountSessionStatus.LOGGED_IN
     val update = updateState.update
-    val focusRail = LocalFocusRail.current
     var showSpeed by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -191,11 +190,6 @@ private fun MyPage(
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .onPreviewKeyEvent { ev ->
-                                    if (focusRail != null && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft) {
-                                        focusRail(); true
-                                    } else false
-                                }
                                 .testTag("tv_my_login"),
                             primary = true,
                             compact = true,
@@ -219,13 +213,7 @@ private fun MyPage(
                             caption = "${state.chaseFavorites.size} 部剧集 ›",
                             icon = AppIcons.StarFilled,
                             onClick = { model.selectTab(AppTab.LOCAL_FAVORITES) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .onPreviewKeyEvent { ev ->
-                                    if (focusRail != null && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft) {
-                                        focusRail(); true
-                                    } else false
-                                },
+                            modifier = Modifier.weight(1f),
                         )
                         TvStatTile(
                             headline = "观看历史",
@@ -243,11 +231,6 @@ private fun MyPage(
                             onClick = model::openWatchStats,
                             modifier = Modifier
                                 .weight(1f)
-                                .onPreviewKeyEvent { ev ->
-                                    if (focusRail != null && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft) {
-                                        focusRail(); true
-                                    } else false
-                                }
                                 .testTag("tv_my_watch_stats"),
                         )
                         TvStatTile(
@@ -613,11 +596,16 @@ private fun ShelfPage(state: HongguoUiState, model: HongguoViewModel) {
     var clear by rememberSaveable(state.tab, state.historyOwnerId) { mutableStateOf(false) }
     val entries = if (history) state.history else state.chaseFavorites.map { it.entry }
     val canClear = history || state.historyOwnerId == null
-    val focusRail = LocalFocusRail.current
+    val selectedTabFocus = remember { FocusRequester() }
+    val dramaFocus = remember { DramaFocusTracker() }
 
     LaunchedEffect(entries.isEmpty()) { if (entries.isEmpty()) managing = false }
     BackHandler(managing && !clear) { managing = false }
+    DramaBackToTabHandler(dramaFocus, enabled = !personal && !managing) {
+        runCatching { selectedTabFocus.requestFocus() }
+    }
 
+    CompositionLocalProvider(LocalDramaFocusTracker provides dramaFocus) {
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -633,16 +621,13 @@ private fun ShelfPage(state: HongguoUiState, model: HongguoViewModel) {
                     label = "观看历史 (${state.history.size})",
                     selected = history,
                     onClick = { model.selectTab(AppTab.HISTORY) },
-                    modifier = Modifier.onPreviewKeyEvent { ev ->
-                        if (focusRail != null && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft) {
-                            focusRail(); true
-                        } else false
-                    },
+                    modifier = Modifier.then(if (history) Modifier.focusRequester(selectedTabFocus) else Modifier),
                 )
                 TvChip(
                     label = "我的收藏 (${state.chaseFavorites.size})",
                     selected = !history,
                     onClick = { model.selectTab(AppTab.FAVORITES) },
+                    modifier = Modifier.then(if (!history) Modifier.focusRequester(selectedTabFocus) else Modifier),
                 )
             }
             Spacer(Modifier.weight(1f))
@@ -713,11 +698,7 @@ private fun ShelfPage(state: HongguoUiState, model: HongguoViewModel) {
                             else if (history) model.removeHistory(entry.card.id)
                             else model.removeFavorite(entry.card)
                         },
-                        modifier = Modifier.onPreviewKeyEvent { ev ->
-                            if (idx == 0 && focusRail != null && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft) {
-                                focusRail(); true
-                            } else false
-                        },
+                        modifier = Modifier,
                         badge = badge,
                         subtitle = sub,
                         progress = progressFraction,
@@ -726,6 +707,7 @@ private fun ShelfPage(state: HongguoUiState, model: HongguoViewModel) {
                 }
             }
         }
+    }
     }
 
     if (clear) {

@@ -76,7 +76,36 @@ internal object TvPalette {
 
 internal val TvFocusSpring = spring<Float>(dampingRatio = 0.82f, stiffness = Spring.StiffnessMedium)
 internal val LocalRailFocused = compositionLocalOf { false }
-internal val LocalFocusRail = compositionLocalOf<(() -> Unit)?> { null }
+
+/** Tracks which focused element is a drama/series card, so Back can return to the selected top tab. */
+@Stable
+internal class DramaFocusTracker {
+    private val focusedTokens = mutableStateMapOf<Any, Unit>()
+    val hasDramaFocused: Boolean get() = focusedTokens.isNotEmpty()
+
+    fun update(token: Any, focused: Boolean) {
+        if (focused) focusedTokens[token] = Unit else focusedTokens.remove(token)
+    }
+}
+
+internal val LocalDramaFocusTracker = compositionLocalOf<DramaFocusTracker?> { null }
+
+@Composable
+internal fun rememberDramaFocusToken(): Pair<DramaFocusTracker?, Any> {
+    val tracker = LocalDramaFocusTracker.current
+    val token = remember { Any() }
+    DisposableEffect(tracker, token) { onDispose { tracker?.update(token, false) } }
+    return tracker to token
+}
+
+@Composable
+internal fun DramaBackToTabHandler(
+    tracker: DramaFocusTracker,
+    enabled: Boolean = true,
+    onBack: () -> Unit,
+) {
+    BackHandler(enabled = enabled && tracker.hasDramaFocused) { onBack() }
+}
 
 /** Primary / secondary / danger D-pad button with smooth scale and high-contrast focus feedback. */
 @Composable
@@ -250,6 +279,7 @@ internal fun TvPosterCard(
     onFocused: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val (dramaTracker, dramaToken) = rememberDramaFocusToken()
     val shape = RoundedCornerShape(12.dp)
     val artShape = RoundedCornerShape(10.dp)
     val scale by animateFloatAsState(if (focused) 1.06f else 1f, TvFocusSpring, label = "tvPosterScale")
@@ -262,6 +292,7 @@ internal fun TvPosterCard(
                 val now = state.isFocused
                 if (now && !focused) onFocused?.invoke()
                 focused = now
+                dramaTracker?.update(dramaToken, now)
             }
             .clip(shape)
             .background(if (focused) Color(0x1AFFFFFF) else Color.Transparent)

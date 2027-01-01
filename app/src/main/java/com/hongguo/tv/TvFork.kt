@@ -44,12 +44,14 @@ internal fun ForkRanking(
     state: HongguoUiState,
     model: HongguoViewModel,
     entry: FocusRequester,
-    focusRail: (() -> Unit)?,
+    @Suppress("UNUSED_PARAMETER") focusRail: (() -> Unit)? = null,
 ) {
     val rank = state.forkRank
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     var restoreFilter by rememberSaveable { mutableStateOf(false) }
     val filterFocus = remember { FocusRequester() }
+    val selectedTabFocus = remember { FocusRequester() }
+    val dramaFocus = remember { DramaFocusTracker() }
     LaunchedEffect(Unit) { model.ensureForkRank() }
 
     val topOptions = remember(rank.options) {
@@ -69,6 +71,8 @@ internal fun ForkRanking(
         }
     }
 
+    DramaBackToTabHandler(dramaFocus) { runCatching { selectedTabFocus.requestFocus() } }
+    CompositionLocalProvider(LocalDramaFocusTracker provides dramaFocus) {
     Column(
         modifier = Modifier.fillMaxSize().testTag("tv_fork_rank"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -87,12 +91,7 @@ internal fun ForkRanking(
                     selected = selected,
                     onClick = { model.selectForkRankCategory(option.id) },
                     modifier = Modifier
-                        .then(if (selected) Modifier.focusRequester(entry) else Modifier)
-                        .onPreviewKeyEvent { ev ->
-                            if (idx == 0 && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft && focusRail != null) {
-                                focusRail(); true
-                            } else false
-                        },
+                        .then(if (selected) Modifier.focusRequester(entry).focusRequester(selectedTabFocus) else Modifier),
                 )
             }
             Spacer(Modifier.weight(1f))
@@ -145,9 +144,9 @@ internal fun ForkRanking(
                 more = model::loadMoreForkRank,
                 empty = "暂无榜单内容",
                 ranks = ranks,
-                focusRail = focusRail,
             )
         }
+    }
     }
 
     if (filtersOpen) {
@@ -223,16 +222,20 @@ internal fun ForkNewDrama(
     state: HongguoUiState,
     model: HongguoViewModel,
     entry: FocusRequester,
-    focusRail: (() -> Unit)?,
+    @Suppress("UNUSED_PARAMETER") focusRail: (() -> Unit)? = null,
 ) {
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     val tab = ForkNewTab.entries[tabIndex.coerceIn(0, ForkNewTab.entries.lastIndex)]
     var notice by remember { mutableStateOf<ForkCalendarItem?>(null) }
+    val selectedTabFocus = remember { FocusRequester() }
+    val dramaFocus = remember { DramaFocusTracker() }
     LaunchedEffect(Unit) { model.ensureForkNewDrama() }
     LaunchedEffect(tab) {
         if (tab == ForkNewTab.CALENDAR) model.ensureForkCalendar()
     }
 
+    DramaBackToTabHandler(dramaFocus) { runCatching { selectedTabFocus.requestFocus() } }
+    CompositionLocalProvider(LocalDramaFocusTracker provides dramaFocus) {
     Column(
         modifier = Modifier.fillMaxSize().testTag("tv_fork_new"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -251,12 +254,7 @@ internal fun ForkNewDrama(
                     selected = selected,
                     onClick = { tabIndex = idx },
                     modifier = Modifier
-                        .then(if (selected) Modifier.focusRequester(entry) else Modifier)
-                        .onPreviewKeyEvent { ev ->
-                            if (idx == 0 && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft && focusRail != null) {
-                                focusRail(); true
-                            } else false
-                        },
+                        .then(if (selected) Modifier.focusRequester(entry).focusRequester(selectedTabFocus) else Modifier),
                 )
             }
             if (tab == ForkNewTab.RECOMMEND) {
@@ -285,17 +283,16 @@ internal fun ForkNewDrama(
                         hasMore = feed.hasMore,
                         more = model::loadMoreForkNewDrama,
                         empty = "暂无新剧内容",
-                        focusRail = focusRail,
                     )
                 }
             }
             ForkNewTab.CALENDAR -> ForkCalendarBoard(
                 state = state.forkCalendar,
                 model = model,
-                focusRail = focusRail,
                 onUpcoming = { notice = it },
             )
         }
+    }
     }
 
     notice?.let { item ->
@@ -316,7 +313,6 @@ internal fun ForkNewDrama(
 private fun ForkCalendarBoard(
     state: ForkCalendarState,
     model: HongguoViewModel,
-    focusRail: (() -> Unit)?,
     onUpcoming: (ForkCalendarItem) -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -345,11 +341,6 @@ private fun ForkCalendarBoard(
                         label = calendarDateLabel(date, state.currentDate),
                         selected = selected,
                         onClick = { model.selectForkCalendarDate(date) },
-                        modifier = Modifier.onPreviewKeyEvent { ev ->
-                            if (idx == 0 && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft && focusRail != null) {
-                                focusRail(); true
-                            } else false
-                        },
                     )
                 }
             }
@@ -367,11 +358,6 @@ private fun ForkCalendarBoard(
                     onClick = {
                         val card = item.card
                         if (item.online && card != null) model.openDrama(card) else onUpcoming(item)
-                    },
-                    modifier = Modifier.onPreviewKeyEvent { ev ->
-                        if (index == 0 && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft && focusRail != null) {
-                            focusRail(); true
-                        } else false
                     },
                 )
             }
@@ -409,13 +395,17 @@ private fun ForkCalendarRow(
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val (dramaTracker, dramaToken) = rememberDramaFocusToken()
     val shape = RoundedCornerShape(12.dp)
     val scale by animateFloatAsState(if (focused) 1.012f else 1f, TvFocusSpring, label = "tvCalRowScale")
     Row(
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusChanged {
+                focused = it.isFocused
+                dramaTracker?.update(dramaToken, it.isFocused)
+            }
             .clip(shape)
             .background(if (focused) TvPalette.SurfaceInteractive else TvPalette.Surface)
             .border(if (focused) 2.dp else 1.dp, if (focused) TvPalette.FocusRing else TvPalette.Line, shape)

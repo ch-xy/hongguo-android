@@ -70,7 +70,7 @@ internal fun TvSearchWorkspace(
     state: HongguoUiState,
     model: HongguoViewModel,
     entry: FocusRequester,
-    focusRail: (() -> Unit)?,
+    @Suppress("UNUSED_PARAMETER") focusRail: (() -> Unit)? = null,
 ) {
     val resultFocus = remember { FocusRequester() }
     val firstKeyFocus = remember { FocusRequester() }
@@ -203,7 +203,6 @@ internal fun TvSearchWorkspace(
                         ) {
                             row.forEachIndexed { colIdx, letter ->
                                 val isEntry = letter == 'A'
-                                val leftEdge = colIdx == 0 && focusRail != null
                                 TvButton(
                                     label = letter.toString(),
                                     onClick = { if (localQuery.length < 200) editQuery(localQuery + letter) },
@@ -211,11 +210,6 @@ internal fun TvSearchWorkspace(
                                         .weight(1f)
                                         .fillMaxHeight()
                                         .then(if (isEntry) Modifier.focusRequester(entry).focusRequester(firstKeyFocus) else Modifier)
-                                        .onPreviewKeyEvent { ev ->
-                                            if (leftEdge && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft) {
-                                                focusRail?.invoke(); true
-                                            } else false
-                                        }
                                         .testTag("tv_key_$letter"),
                                     compact = true,
                                 )
@@ -238,11 +232,6 @@ internal fun TvSearchWorkspace(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .onPreviewKeyEvent { ev ->
-                                    if (focusRail != null && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft) {
-                                        focusRail(); true
-                                    } else false
-                                }
                                 .testTag("tv_key_delete"),
                             compact = true,
                         )
