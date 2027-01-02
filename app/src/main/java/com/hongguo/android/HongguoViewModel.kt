@@ -144,6 +144,7 @@ data class HongguoUiState(
     val tab: AppTab = AppTab.HOME,
     val accountPageVisit: Long = 0,
     val homeFeed: HomeFeed = HomeFeed.GUESS,
+    val homeMode: HomeMode = HomeMode.PLAY,
     val home: FeedState = FeedState(),
     val category: FeedState = FeedState(),
     val browseDraft: BrowseSelection = BrowseSelection(),
@@ -299,6 +300,7 @@ class HongguoViewModel internal constructor(application: Application, castTransp
     private val mutableState = MutableStateFlow(HongguoUiState(
         query = "",
         searchHistory = loadSearchHistory(preferences),
+        homeMode = HomeMode.fromKey(preferences.getString("home_mode", null)),
         autoPlayNext = preferences.getBoolean("auto_play_next", true),
         defaultMuted = preferences.getBoolean("default_muted", false),
         playbackOptions = PlaybackOptions.read(preferences),
@@ -1006,6 +1008,12 @@ class HongguoViewModel internal constructor(application: Application, castTransp
         if (state.value.homeFeed == feed && (state.value.home.loaded || state.value.home.loading)) return
         mutableState.update { it.copy(homeFeed = feed, home = FeedState()) }
         refreshHome()
+    }
+
+    fun setHomeMode(mode: HomeMode) {
+        if (state.value.homeMode == mode) return
+        preferences.edit().putString("home_mode", mode.key).apply()
+        mutableState.update { it.copy(homeMode = mode) }
     }
 
     fun refreshHome() = requestHome(false)

@@ -254,6 +254,18 @@ private fun MyPage(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 TvSettingRow(
+                    title = "首页模式",
+                    subtitle = "播放：首页直接试看当前剧集列表；浏览：海报舞台与精选列表",
+                    value = state.homeMode.label,
+                    activeValue = state.homeMode == HomeMode.PLAY,
+                    onClick = {
+                        model.setHomeMode(
+                            if (state.homeMode == HomeMode.PLAY) HomeMode.BROWSE else HomeMode.PLAY,
+                        )
+                    },
+                    modifier = Modifier.testTag("tv_settings_home_mode"),
+                )
+                TvSettingRow(
                     title = "自动连播下一集",
                     subtitle = "单集播完自动无缝切换至下一集",
                     value = if (state.autoPlayNext) "已开启" else "已关闭",
@@ -520,6 +532,18 @@ private fun TvPlaybackSettings(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Heading("播放设置")
+        TvSettingRow(
+            title = "首页模式",
+            subtitle = "播放：直接试看推荐列表；浏览：海报舞台",
+            value = state.homeMode.label,
+            activeValue = state.homeMode == HomeMode.PLAY,
+            onClick = {
+                model.setHomeMode(
+                    if (state.homeMode == HomeMode.PLAY) HomeMode.BROWSE else HomeMode.PLAY,
+                )
+            },
+            modifier = Modifier.testTag("tv_settings_home_mode_playback"),
+        )
         TvSettingRow(
             title = "自动连播下一集",
             value = if (state.autoPlayNext) "开" else "关",

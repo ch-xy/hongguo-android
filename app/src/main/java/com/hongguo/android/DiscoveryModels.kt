@@ -4,6 +4,16 @@ import com.hongguo.api.util.Json
 
 enum class HomeFeed { RECOMMEND, GUESS, COMIC, LIVE_ACTION }
 
+/** TV 首页展示形态：播放模式直接试看当前列表，浏览模式保留海报舞台。 */
+enum class HomeMode(val key: String, val label: String) {
+    PLAY("play", "播放"),
+    BROWSE("browse", "浏览");
+
+    companion object {
+        fun fromKey(key: String?): HomeMode = entries.firstOrNull { it.key == key } ?: PLAY
+    }
+}
+
 data class BrowseSelection(
     val genre: String = "short_play",
     val options: Map<String, String> = emptyMap(),

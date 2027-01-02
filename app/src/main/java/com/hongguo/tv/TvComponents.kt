@@ -358,7 +358,7 @@ internal fun TvPosterCard(
                     Text(
                         topLeftBadge,
                         color = Color.White,
-                        fontSize = if (compactText) 10.sp else 11.sp,
+                        fontSize = if (compactText) 8.sp else 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                     )
@@ -440,8 +440,8 @@ internal fun TvPosterCard(
             text = card.title,
             color = if (focused) Color.White else TvPalette.Ink,
             fontWeight = if (focused) FontWeight.Bold else FontWeight.SemiBold,
-            fontSize = if (compactText) 13.sp else 15.sp,
-            lineHeight = if (compactText) 16.sp else 19.sp,
+            fontSize = if (compactText) 11.sp else 15.sp,
+            lineHeight = if (compactText) 13.sp else 19.sp,
             minLines = titleMinLines.coerceIn(1, titleMaxLines.coerceAtLeast(1)),
             maxLines = titleMaxLines.coerceAtLeast(1),
             overflow = TextOverflow.Ellipsis,

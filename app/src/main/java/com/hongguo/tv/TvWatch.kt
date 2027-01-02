@@ -57,6 +57,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -120,6 +122,8 @@ private fun WatchDetail(state: HongguoUiState, model: HongguoViewModel, account:
     val current = episodes.getOrNull(state.episodePosition)
     val history = state.history.firstOrNull { it.card.id == card.id }
     var chooser by rememberSaveable { mutableStateOf(false) }
+    var coverPreview by rememberSaveable { mutableStateOf(false) }
+    var coverFocused by remember { mutableStateOf(false) }
     var inlineGroup by rememberSaveable(card.id) { mutableIntStateOf(0) }
     LaunchedEffect(state.episodePosition, episodes.size) {
         if (episodes.isNotEmpty() && state.episodePosition in episodes.indices) {
@@ -159,7 +163,15 @@ private fun WatchDetail(state: HongguoUiState, model: HongguoViewModel, account:
                         .aspectRatio(0.72f)
                         .clip(RoundedCornerShape(14.dp))
                         .background(TvPalette.SurfaceElevated)
-                        .border(1.dp, TvPalette.Line, RoundedCornerShape(14.dp)),
+                        .border(
+                            width = if (coverFocused) 2.5.dp else 1.dp,
+                            color = if (coverFocused) TvPalette.FocusRing else TvPalette.Line,
+                            shape = RoundedCornerShape(14.dp),
+                        )
+                        .onFocusChanged { coverFocused = it.isFocused }
+                        .clickable(role = Role.Button, onClick = { coverPreview = true })
+                        .semantics { contentDescription = "查看封面大图" }
+                        .testTag("tv_detail_cover"),
                 ) {
                     AsyncImage(
                         model = detail?.cover ?: card.cover,
@@ -365,8 +377,34 @@ private fun WatchDetail(state: HongguoUiState, model: HongguoViewModel, account:
             Spacer(Modifier.height(20.dp))
         }
 
-        TvKeyHintsBar("方向键 浏览/选集 · OK 播放 · 返回 上一页", Modifier.align(Alignment.BottomEnd))
     }
+    }
+
+    if (coverPreview) {
+        val cover = detail?.cover ?: card.cover
+        Dialog(
+            onDismissRequest = { coverPreview = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            BackHandler(enabled = true) { coverPreview = false }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xF2111014))
+                    .clickable(role = Role.Button, onClick = { coverPreview = false })
+                    .testTag("tv_detail_cover_preview"),
+                contentAlignment = Alignment.Center,
+            ) {
+                AsyncImage(
+                    model = cover,
+                    contentDescription = card.title,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 96.dp, vertical = 36.dp),
+                    contentScale = ContentScale.Fit,
+                )
+            }
+        }
     }
 
     if (chooser) TvEpisodeChooser(state, account, { chooser = false }, model::playEpisode, model::playSeason)
@@ -566,7 +604,7 @@ internal fun TvEpisodeChooser(
 /* ==================== TV-Native Danmaku Settings Panel ==================== */
 
 @Composable
-private fun TvDanmakuSettingsPanel(
+internal fun TvDanmakuSettingsPanel(
     settings: DanmakuSettings,
     onChange: (DanmakuSettings) -> Unit,
 ) {

@@ -5,7 +5,11 @@ import android.view.ViewGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -24,8 +28,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +42,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -44,7 +51,10 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.hongguo.account.AccountSessionStatus
+import com.hongguo.account.AccountViewModel
 import com.hongguo.android.*
+import com.hongguo.android.danmaku.DanmakuOverlay
+import com.hongguo.android.danmaku.DanmakuPrefs
 import com.hongguo.api.service.Stream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -63,28 +73,37 @@ private class TvPreview {
     var rendered by mutableStateOf(false)
     var failed by mutableStateOf(false)
     var ended by mutableStateOf(false)
+    var playing by mutableStateOf(false)
+    var durationMs by mutableStateOf(0L)
     var muted by mutableStateOf(true)
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun tvPreview(card: DramaCard?, model: HongguoViewModel, retry: Int): TvPreview {
+private fun tvPreview(
+    card: DramaCard?,
+    model: HongguoViewModel,
+    retry: Int,
+    quality: String = "",
+    speed: Float = 1f,
+    debounceMs: Long = 450L,
+): TvPreview {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateFlow.collectAsState()
     val active = card != null && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
-    val preview = remember(card?.id, active, retry) { TvPreview() }
+    val preview = remember(card?.id, active, retry, quality) { TvPreview() }
     LaunchedEffect(preview) {
         if (card == null || !active) return@LaunchedEffect
         // Debounce slightly longer so fast D-pad browsing along the poster rail stays buttery smooth.
-        delay(450)
+        delay(debounceMs)
         var video: PreparedVideo? = null
         var pinnedPath: String? = null
         var source: VideoSourceHandle? = null
         var player: ExoPlayer? = null
         var watchTime: WatchTimeBinding? = null
         try {
-            val (detail, media) = model.previewFirstEpisode(card)
+            val (detail, media) = model.preparePreviewEpisode(card, resume = null, quality = quality)
             video = media
             if (media.session == null && media.path.isNotBlank()) {
                 Stream.pin(media.path)
@@ -101,8 +120,14 @@ private fun tvPreview(card: DramaCard?, model: HongguoViewModel, retry: Int): Tv
             created.volume = 0f
             created.addListener(object : Player.Listener {
                 override fun onRenderedFirstFrame() { preview.rendered = true }
+                override fun onIsPlayingChanged(isPlaying: Boolean) { preview.playing = isPlaying }
                 override fun onPlaybackStateChanged(state: Int) {
                     preview.ended = state == Player.STATE_ENDED
+                    preview.playing = created.isPlaying
+                    if (state == Player.STATE_READY) {
+                        val duration = created.duration
+                        if (duration > 0) preview.durationMs = duration
+                    }
                 }
                 override fun onPlayerError(error: PlaybackException) { failure.complete(Unit) }
             })
@@ -120,12 +145,18 @@ private fun tvPreview(card: DramaCard?, model: HongguoViewModel, retry: Int): Tv
         } finally {
             watchTime?.close()
             preview.rendered = false
+            preview.playing = false
+            preview.ended = false
+            preview.durationMs = 0L
             preview.player = null
             runCatching { source?.cancelActiveReads() }
             player?.release()
             video?.session?.close()
             pinnedPath?.let { Stream.unpin(it) }
         }
+    }
+    LaunchedEffect(preview.player, speed) {
+        preview.player?.setPlaybackSpeed(speed.coerceIn(PlaybackSpeedRange))
     }
     return preview
 }
@@ -158,8 +189,14 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
         mutableStateOf(emptyList<String>())
     }
     var preferred by rememberSaveable { mutableStateOf("") }
+    var homeChooser by remember { mutableStateOf(false) }
+    var homePanel by remember { mutableStateOf("") }
     val selectedTabFocus = remember { FocusRequester() }
+    val qualityFocus = remember { FocusRequester() }
+    var homeEntryFocusHandled by remember { mutableStateOf(false) }
+    val account: AccountViewModel = viewModel()
     val dramaFocus = remember { DramaFocusTracker() }
+    val playMode = state.homeMode == HomeMode.PLAY && !continueMode
 
     val visible = remember(feed.items, hidden) { feed.items.filterNot { it.id in hidden } }
     val ordered = remember(visible, preferred) {
@@ -176,22 +213,73 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
     val card = ordered.getOrNull(current)
 
     var retry by remember(card?.id) { mutableIntStateOf(0) }
-    val preview = tvPreview(card.takeIf { state.selectedCard == null && !state.playerOpen }, model, retry)
+    val preview = tvPreview(
+        card = card.takeIf { state.selectedCard == null && !state.playerOpen },
+        model = model,
+        retry = retry,
+        quality = if (playMode) state.playbackQuality else "",
+        speed = if (playMode) state.playbackSpeed else 1f,
+        debounceMs = if (playMode) 150L else 450L,
+    )
     val railFocused by rememberUpdatedState(LocalRailFocused.current)
     val windowFocused = LocalWindowInfo.current.isWindowFocused
     val railListState = rememberLazyListState()
 
-    LaunchedEffect(card != null, windowFocused) {
-        if (card != null && windowFocused) {
-            withFrameNanos { }
-            if (!railFocused) runCatching { entryFocus.requestFocus() }
-        }
+    LaunchedEffect(card != null, windowFocused, playMode, railFocused) {
+        if (card == null || !windowFocused || railFocused || homeEntryFocusHandled) return@LaunchedEffect
+        withFrameNanos { }
+        if (runCatching { entryFocus.requestFocus() }.getOrDefault(false)) homeEntryFocusHandled = true
     }
     LaunchedEffect(current, ordered.size, feed.hasMore, feed.error) {
         if (current >= ordered.size - 4 && feed.hasMore && feed.error == null) model.loadMoreHome()
     }
     LaunchedEffect(state.history.isEmpty()) {
         if (state.history.isEmpty()) continueMode = false
+    }
+    LaunchedEffect(card?.id) {
+        if (homeChooser) homeChooser = false
+    }
+
+    fun selectCardAt(target: Int): Boolean {
+        if (target !in ordered.indices) return false
+        index = target
+        cursor = ordered[target].id
+        return true
+    }
+
+    fun stepCard(delta: Int): Boolean {
+        val moved = selectCardAt(current + delta)
+        if (!moved && delta > 0 && feed.hasMore && feed.error == null) model.loadMoreHome()
+        return moved
+    }
+
+    fun shuffleFeed() {
+        continueMode = false
+        index = 0
+        cursor = ""
+        model.refreshHome()
+    }
+
+    fun togglePreviewPlayback() {
+        if (preview.failed) {
+            retry++
+            return
+        }
+        val player = preview.player ?: return
+        if (preview.ended) {
+            player.seekTo(0)
+            player.play()
+        } else if (player.isPlaying) {
+            player.pause()
+        } else {
+            player.play()
+        }
+    }
+
+    LaunchedEffect(playMode, preview.ended, card?.id, ordered.size) {
+        if (playMode && preview.ended && card != null) {
+            stepCard(1)
+        }
     }
 
     fun playCard(targetCard: DramaCard) {
@@ -251,20 +339,205 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                 }
                 Spacer(Modifier.weight(1f))
                 TvButton(
-                    label = "换一批",
+                    label = if (state.homeMode == HomeMode.PLAY) "切换浏览" else "切换播放",
                     onClick = {
-                        continueMode = false
-                        index = 0
-                        cursor = ""
-                        model.refreshHome()
+                        model.setHomeMode(
+                            if (state.homeMode == HomeMode.PLAY) HomeMode.BROWSE else HomeMode.PLAY,
+                        )
                     },
+                    modifier = Modifier.testTag("tv_feed_mode_toggle"),
+                    icon = AppIcons.SwapHoriz,
+                    compact = true,
+                )
+                TvButton(
+                    label = "换一批",
+                    onClick = { shuffleFeed() },
                     enabled = !feed.loading,
                     icon = AppIcons.Refresh,
                     compact = true,
                 )
             }
 
-            if (card == null) {
+            if (playMode && card != null) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .testTag("tv_home_play_mode"),
+                ) {
+                    val previewDetail = preview.detail
+                    val previewPlayer = preview.player
+                    val band = maxHeight * DanmakuPrefs.coverageFraction(state.danmaku.coverage)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0xFF0B0A0D), RoundedCornerShape(14.dp)),
+                    ) {
+                        PreviewStage(
+                            card = card,
+                            preview = preview,
+                            modifier = Modifier.fillMaxSize(),
+                            fitVideo = true,
+                            showBottomScrim = false,
+                        )
+                        if (state.danmaku.enabled && preview.rendered && preview.durationMs > 0 &&
+                            previewPlayer != null && previewDetail != null
+                        ) {
+                            val episode = previewDetail.episodes.firstOrNull()
+                            if (episode != null) {
+                                DanmakuOverlay(
+                                    previewDetail.id,
+                                    episode.id,
+                                    preview.durationMs,
+                                    previewPlayer,
+                                    state.danmaku,
+                                    bandHeightPx = with(LocalDensity.current) { band.toPx() },
+                                    modifier = Modifier.fillMaxWidth().height(band),
+                                )
+                            }
+                        }
+                        // Clicking the picture is equivalent to pressing 观看正片.
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .pointerInput(card.id) {
+                                    detectTapGestures { playCard(card) }
+                                }
+                                .testTag("tv_home_player_surface"),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f), Color.Black.copy(alpha = 0.94f)),
+                                    ),
+                                )
+                                .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 3.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    TvButton(
+                                        label = "观看正片",
+                                        onClick = { playCard(card) },
+                                        modifier = Modifier.testTag("tv_home_play"),
+                                        primary = true,
+                                        icon = AppIcons.PlayFilled,
+                                        compact = true,
+                                    )
+                                    val playLabel = when {
+                                        preview.failed -> "重试"
+                                        preview.player == null -> "加载中"
+                                        preview.ended -> "播放"
+                                        preview.playing -> "暂停"
+                                        else -> "播放"
+                                    }
+                                    val playIcon = when {
+                                        preview.failed -> AppIcons.Refresh
+                                        preview.playing && !preview.ended -> AppIcons.Pause
+                                        else -> AppIcons.PlayFilled
+                                    }
+                                    TvButton(
+                                        label = playLabel,
+                                        onClick = { togglePreviewPlayback() },
+                                        modifier = Modifier.testTag("tv_home_play_toggle"),
+                                        enabled = preview.failed || preview.player != null,
+                                        icon = playIcon,
+                                        compact = true,
+                                    )
+                                    TvButton(
+                                        label = "换一批",
+                                        onClick = { shuffleFeed() },
+                                        modifier = Modifier.testTag("tv_home_shuffle"),
+                                        enabled = !feed.loading,
+                                        icon = AppIcons.Refresh,
+                                        compact = true,
+                                    )
+                                    TvButton(
+                                        label = "上一部",
+                                        onClick = { stepCard(-1) },
+                                        modifier = Modifier.testTag("tv_home_previous"),
+                                        enabled = current > 0,
+                                        icon = AppIcons.ChevronLeft,
+                                        compact = true,
+                                    )
+                                    TvButton(
+                                        label = "下一部",
+                                        onClick = { stepCard(1) },
+                                        modifier = Modifier
+                                            .then(if (playMode) Modifier.focusRequester(entryFocus) else Modifier)
+                                            .testTag("tv_home_next"),
+                                        enabled = current < ordered.lastIndex,
+                                        icon = AppIcons.SkipNext,
+                                        compact = true,
+                                    )
+                                    TvButton(
+                                        label = "详情",
+                                        onClick = { model.openDrama(card) },
+                                        modifier = Modifier.testTag("tv_home_detail"),
+                                        icon = AppIcons.Info,
+                                        compact = true,
+                                    )
+                                    TvButton(
+                                        label = "选集",
+                                        onClick = {
+                                            if (preview.detail != null) homeChooser = true else playCard(card)
+                                        },
+                                        modifier = Modifier.testTag("tv_home_episodes"),
+                                        icon = AppIcons.FormatListBulleted,
+                                        compact = true,
+                                    )
+                                }
+                                Spacer(Modifier.width(18.dp))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    TvButton(
+                                        label = speedLabel(state.playbackSpeed),
+                                        onClick = { homePanel = "倍速" },
+                                        modifier = Modifier.testTag("tv_home_speed"),
+                                        compact = true,
+                                    )
+                                    TvButton(
+                                        label = qualityLabel(state.playbackQuality),
+                                        onClick = { homePanel = "画质" },
+                                        modifier = Modifier.testTag("tv_home_quality"),
+                                        compact = true,
+                                    )
+                                    TvButton(
+                                        label = "弹幕",
+                                        onClick = { homePanel = "弹幕" },
+                                        modifier = Modifier.testTag("tv_home_danmaku"),
+                                        selected = state.danmaku.enabled,
+                                        icon = AppIcons.Subtitles,
+                                        compact = true,
+                                    )
+                                    val favorited = state.chaseFavorites.any { it.entry.card.id == card.id }
+                                    TvButton(
+                                        label = if (favorited) "已收藏" else "收藏",
+                                        onClick = { model.toggleFavorite(card) },
+                                        modifier = Modifier.testTag("tv_home_favorite"),
+                                        selected = favorited,
+                                        icon = if (favorited) AppIcons.StarFilled else AppIcons.Star,
+                                        compact = true,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (card == null) {
                 Column(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
@@ -397,13 +670,14 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                 }
 
                 // Bottom Horizontal Poster Rail (Browse smoothly with Left/Right; OK plays directly!)
-                // Extra top inset keeps focused (scaled) cards clear of the action buttons above.
+                // Keep top spacing compact; only the gap below the title row is enlarged, and the
+                // whole rail is visually shifted down via offset so the hero buttons keep their height.
                 Column(
-                    modifier = Modifier.padding(top = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.offset(y = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -424,7 +698,7 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                     if (continueMode) {
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
                             modifier = Modifier.fillMaxWidth().height(226.dp),
                         ) {
                             itemsIndexed(state.history.take(12), key = { _, e -> e.card.id }) { idx, entry ->
@@ -453,7 +727,7 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                         LazyRow(
                             state = railListState,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
                             modifier = Modifier.fillMaxWidth().height(226.dp),
                         ) {
                             itemsIndexed(ordered, key = { _, item -> item.id }) { idx, item ->
@@ -481,11 +755,81 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
         }
     }
     }
+
+    if (homeChooser && card != null && preview.detail != null) {
+        val chooserDetail = preview.detail!!
+        TvEpisodeChooser(
+            state = state.copy(detail = chooserDetail, episodePosition = 0, selectedCard = card),
+            account = account,
+            dismiss = { homeChooser = false },
+            select = { index ->
+                homeChooser = false
+                chooserDetail.episodes.getOrNull(index)?.let { episode ->
+                    model.playFromPreview(card, episode, 0L, chooserDetail)
+                }
+            },
+            playSeason = { _, _ ->
+                homeChooser = false
+                model.playDrama(card)
+            },
+        )
+    }
+
+    if (homePanel == "倍速") {
+        TvSpeedDialog(state.playbackSpeed, model::setPlaybackSpeed) { homePanel = "" }
+    }
+    if (homePanel == "画质") {
+        TvSideSheet(
+            title = "画质选择",
+            onDismiss = { homePanel = "" },
+            subtitle = "切换后立即重新试看当前剧集",
+        ) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(2.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                tvQualities.forEach { quality ->
+                    val currentQuality = state.playbackQuality == quality
+                    TvSettingRow(
+                        title = qualityLabel(quality),
+                        value = if (currentQuality) "当前" else "切换",
+                        activeValue = currentQuality,
+                        onClick = {
+                            model.setDefaultPlaybackQuality(quality)
+                            homePanel = ""
+                        },
+                        modifier = if (currentQuality) Modifier.focusRequester(qualityFocus) else Modifier,
+                    )
+                }
+            }
+            LaunchedEffect(Unit) {
+                repeat(8) {
+                    withFrameNanos { }
+                    if (runCatching { qualityFocus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+                }
+            }
+        }
+    }
+    if (homePanel == "弹幕") {
+        TvSideSheet(
+            title = "弹幕设置",
+            onDismiss = { homePanel = "" },
+            subtitle = "方向键即时调整，首页试看同步生效",
+        ) {
+            TvDanmakuSettingsPanel(state.danmaku, model::setDanmaku)
+        }
+    }
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun PreviewStage(card: DramaCard, preview: TvPreview, modifier: Modifier) {
+private fun PreviewStage(
+    card: DramaCard,
+    preview: TvPreview,
+    modifier: Modifier,
+    fitVideo: Boolean = false,
+    showBottomScrim: Boolean = true,
+) {
     val shape = RoundedCornerShape(14.dp)
     Box(
         modifier
@@ -499,7 +843,7 @@ private fun PreviewStage(card: DramaCard, preview: TvPreview, modifier: Modifier
                 model = card.cover,
                 contentDescription = card.title,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
+                contentScale = if (fitVideo) ContentScale.Fit else ContentScale.Crop,
             )
         }
         val mediaPlayer = preview.player
@@ -508,13 +852,14 @@ private fun PreviewStage(card: DramaCard, preview: TvPreview, modifier: Modifier
                 factory = { context ->
                     PlayerView(context).apply {
                         useController = false
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        resizeMode = if (fitVideo) AspectRatioFrameLayout.RESIZE_MODE_FIT else AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                         descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
                         isFocusable = false
                         isClickable = false
                     }
                 },
                 update = { view ->
+                    view.resizeMode = if (fitVideo) AspectRatioFrameLayout.RESIZE_MODE_FIT else AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     view.alpha = if (preview.rendered) 1f else 0f
                     view.player = mediaPlayer
                 },
@@ -522,13 +867,15 @@ private fun PreviewStage(card: DramaCard, preview: TvPreview, modifier: Modifier
                 modifier = Modifier.fillMaxSize().testTag("tv_feed_video"),
             )
         }
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(48.dp)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))),
-        )
+        if (showBottomScrim) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))),
+            )
+        }
         val badgeText = when {
             preview.failed -> "试看暂不可用"
             preview.rendered -> "${if (preview.muted) "静音" else "有声"}·第1集"
