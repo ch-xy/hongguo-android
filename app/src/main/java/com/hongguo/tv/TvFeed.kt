@@ -186,7 +186,7 @@ internal fun TvHome(
     val application = LocalContext.current.applicationContext as HongguoApplication
     val account by application.accountRepository.state.collectAsStateWithLifecycle()
     val owner = account.profile?.id?.takeIf { account.sessionStatus == AccountSessionStatus.LOGGED_IN }.orEmpty()
-    key(owner, state.homeFeed) { HomeChannel(state, model, entryFocus) }
+    HomeChannelContent(state, owner) { HomeChannel(state, model, entryFocus) }
 }
 
 @Composable
