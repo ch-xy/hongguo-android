@@ -354,7 +354,7 @@ internal fun rememberFeedPreview(
                         rendered && media.player.playerError == null && !media.slot.handle.failed) {
                         val positionMs = media.player.currentPosition.coerceAtLeast(0L)
                         model.rememberRecentFeedPreview(card, ownerId, quality, detail, media.slot.video, positionMs,
-                            historyAtStart, feed, feedKey, switchedCard = visibleKey != null && visibleKey != key)
+                            historyAtStart, feedKey, switchedCard = visibleKey != null && visibleKey != key)
                     }
                 } finally {
                     model.immersivePlayback.releaseMedia(media)
