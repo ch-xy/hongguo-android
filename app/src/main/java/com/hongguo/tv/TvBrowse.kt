@@ -311,6 +311,7 @@ internal fun TvCatalogGrid(
     firstFocus: FocusRequester? = null,
     @Suppress("UNUSED_PARAMETER") focusRail: (() -> Unit)? = null,
     columns: GridCells = GridCells.Adaptive(minSize = 148.dp),
+    compactText: Boolean = false,
 ) {
     var returnId by rememberSaveable { mutableStateOf("") }
     val restore = remember { FocusRequester() }
@@ -347,6 +348,7 @@ internal fun TvCatalogGrid(
                 onClick = { returnId = card.id; open(card) },
                 modifier = extra,
                 rank = ranks[card.id],
+                compactText = compactText,
             )
             if (isReturn) {
                 LaunchedEffect(Unit) {

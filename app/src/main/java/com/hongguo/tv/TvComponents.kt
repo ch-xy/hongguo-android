@@ -283,6 +283,7 @@ internal fun TvPosterCard(
     removing: Boolean = false,
     titleMaxLines: Int = 2,
     titleMinLines: Int = 2,
+    compactText: Boolean = false,
     onFocused: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -354,7 +355,13 @@ internal fun TvPosterCard(
                         .background(Color(0xC8111014))
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
-                    Text(topLeftBadge, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(
+                        topLeftBadge,
+                        color = Color.White,
+                        fontSize = if (compactText) 10.sp else 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
                 }
             }
             if ((rank != null && rank > 0) || removing) {
@@ -433,8 +440,8 @@ internal fun TvPosterCard(
             text = card.title,
             color = if (focused) Color.White else TvPalette.Ink,
             fontWeight = if (focused) FontWeight.Bold else FontWeight.SemiBold,
-            fontSize = 15.sp,
-            lineHeight = 19.sp,
+            fontSize = if (compactText) 13.sp else 15.sp,
+            lineHeight = if (compactText) 16.sp else 19.sp,
             minLines = titleMinLines.coerceIn(1, titleMaxLines.coerceAtLeast(1)),
             maxLines = titleMaxLines.coerceAtLeast(1),
             overflow = TextOverflow.Ellipsis,

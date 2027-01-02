@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -231,6 +233,41 @@ internal fun ForkRanking(
 
 private enum class ForkNewTab(val label: String) { RECOMMEND("新剧推荐"), CALENDAR("上新日历") }
 
+/** Per-date scroll positions for the release calendar, stored in arrays indexed by date tab. */
+private class CalendarScrollMemory {
+    var positions: IntArray = IntArray(0)
+    var offsets: IntArray = IntArray(0)
+
+    fun ensureSize(size: Int) {
+        if (size > positions.size) {
+            positions = positions.copyOf(size)
+            offsets = offsets.copyOf(size)
+        }
+    }
+
+    fun save(dateIndex: Int, index: Int, offset: Int) {
+        if (dateIndex < 0) return
+        ensureSize(dateIndex + 1)
+        positions[dateIndex] = index.coerceAtLeast(0)
+        offsets[dateIndex] = offset.coerceAtLeast(0)
+    }
+
+    fun indexAt(dateIndex: Int): Int = positions.getOrElse(dateIndex) { 0 }.coerceAtLeast(0)
+    fun offsetAt(dateIndex: Int): Int = offsets.getOrElse(dateIndex) { 0 }.coerceAtLeast(0)
+}
+
+private val CalendarScrollMemorySaver: Saver<CalendarScrollMemory, Any> =
+    listSaver<CalendarScrollMemory, Int>(
+        save = { memory -> memory.positions.toList() + memory.offsets.toList() },
+        restore = { values ->
+            val half = values.size / 2
+            CalendarScrollMemory().apply {
+                positions = values.take(half).toIntArray()
+                offsets = values.drop(half).toIntArray()
+            }
+        },
+    )
+
 /** TV 新剧：新剧推荐 + 上新日历；不提供任何预约按钮，未上映条目点击给出上映时间提示。 */
 @Composable
 internal fun ForkNewDrama(
@@ -244,9 +281,19 @@ internal fun ForkNewDrama(
     var notice by remember { mutableStateOf<ForkCalendarItem?>(null) }
     val selectedTabFocus = remember { FocusRequester() }
     val dramaFocus = remember { DramaFocusTracker() }
+    val calendarScroll = rememberSaveable(saver = CalendarScrollMemorySaver) { CalendarScrollMemory() }
     LaunchedEffect(Unit) { model.ensureForkNewDrama() }
     LaunchedEffect(tab) {
         if (tab == ForkNewTab.CALENDAR) model.ensureForkCalendar()
+    }
+    LaunchedEffect(tab, state.forkCalendar.dates.size) {
+        if (tab == ForkNewTab.CALENDAR) {
+            val slots = maxOf(
+                state.forkCalendar.dates.size,
+                if (state.forkCalendar.selectedDate.isNotEmpty()) 1 else 0,
+            )
+            calendarScroll.ensureSize(slots)
+        }
     }
 
     DramaBackToTabHandler(dramaFocus, enabled = tab == ForkNewTab.RECOMMEND) {
@@ -307,6 +354,7 @@ internal fun ForkNewDrama(
                 state = state.forkCalendar,
                 model = model,
                 dramaFocus = dramaFocus,
+                scrollMemory = calendarScroll,
                 onBackToTopTab = { runCatching { selectedTabFocus.requestFocus() } },
                 onUpcoming = { notice = it },
             )
@@ -333,12 +381,14 @@ private fun ForkCalendarBoard(
     state: ForkCalendarState,
     model: HongguoViewModel,
     dramaFocus: DramaFocusTracker,
+    scrollMemory: CalendarScrollMemory,
     onBackToTopTab: () -> Unit,
     onUpcoming: (ForkCalendarItem) -> Unit,
 ) {
     val listState = rememberLazyListState()
     val selectedDateFocus = remember { FocusRequester() }
     var focusedDate by remember { mutableStateOf<String?>(null) }
+    var restoredDate by remember { mutableStateOf<String?>(null) }
     val dates = remember(state.dates, state.selectedDate) {
         state.dates.ifEmpty { listOfNotNull(state.selectedDate.takeIf { it.isNotEmpty() }) }
     }
@@ -350,8 +400,50 @@ private fun ForkCalendarBoard(
         onBackToTopTab()
     }
 
-    LaunchedEffect(state.selectedDate) {
-        listState.scrollToItem(0)
+    // Restore each date tab's own scroll position once its items are ready; unvisited dates start at top.
+    LaunchedEffect(state.selectedDate, state.loaded, state.items.size, dates.size) {
+        val slots = maxOf(dates.size, if (state.selectedDate.isNotEmpty()) 1 else 0)
+        scrollMemory.ensureSize(slots)
+        val date = state.selectedDate
+        if (restoredDate == date) return@LaunchedEffect
+        val dateIndex = dates.indexOf(date).coerceAtLeast(0)
+        val targetIndex = scrollMemory.indexAt(dateIndex)
+        val targetOffset = scrollMemory.offsetAt(dateIndex)
+        if (targetIndex <= 0) {
+            runCatching { listState.scrollToItem(0, 0) }
+            if (state.loaded) restoredDate = date
+            return@LaunchedEffect
+        }
+        if (!state.loaded) {
+            // Clear the previous date's position immediately while the new date is loading.
+            runCatching { listState.scrollToItem(0, 0) }
+            return@LaunchedEffect
+        }
+        if (state.items.isEmpty()) {
+            runCatching { listState.scrollToItem(0, 0) }
+            restoredDate = date
+            return@LaunchedEffect
+        }
+        val safeIndex = targetIndex.coerceAtMost(state.items.lastIndex)
+        runCatching {
+            listState.scrollToItem(safeIndex, if (safeIndex == targetIndex) targetOffset else 0)
+        }
+        restoredDate = date
+    }
+
+    // Persist the current date's scroll position as the user moves through its list.
+    LaunchedEffect(listState, state.selectedDate, state.loaded, dates.size) {
+        val date = state.selectedDate
+        if (!state.loaded || date.isEmpty()) return@LaunchedEffect
+        val dateIndex = dates.indexOf(date)
+        if (dateIndex < 0) return@LaunchedEffect
+        scrollMemory.ensureSize(dateIndex + 1)
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect { (index, offset) ->
+                if (restoredDate == date && state.selectedDate == date) {
+                    scrollMemory.save(dateIndex, index, offset)
+                }
+            }
     }
 
     LaunchedEffect(listState, state.items.size, state.hasMore, state.loading, state.error) {
@@ -374,7 +466,15 @@ private fun ForkCalendarBoard(
                     TvChip(
                         label = calendarDateLabel(date, state.currentDate),
                         selected = selected,
-                        onClick = { model.selectForkCalendarDate(date) },
+                        onClick = {
+                            val currentIndex = dates.indexOf(state.selectedDate)
+                            scrollMemory.save(
+                                currentIndex,
+                                listState.firstVisibleItemIndex,
+                                listState.firstVisibleItemScrollOffset,
+                            )
+                            model.selectForkCalendarDate(date)
+                        },
                         modifier = Modifier
                             .then(if (selected) Modifier.focusRequester(selectedDateFocus) else Modifier)
                             .onFocusChanged { focusState ->

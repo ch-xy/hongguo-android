@@ -397,7 +397,11 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                 }
 
                 // Bottom Horizontal Poster Rail (Browse smoothly with Left/Right; OK plays directly!)
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Extra top inset keeps focused (scaled) cards clear of the action buttons above.
+                Column(
+                    modifier = Modifier.padding(top = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -420,8 +424,8 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                     if (continueMode) {
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-                            modifier = Modifier.fillMaxWidth().height(242.dp),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                            modifier = Modifier.fillMaxWidth().height(226.dp),
                         ) {
                             itemsIndexed(state.history.take(12), key = { _, e -> e.card.id }) { idx, entry ->
                                 val progressFraction = when {
@@ -441,6 +445,7 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                                     modifier = Modifier.width(106.dp),
                                     subtitle = sub,
                                     progress = progressFraction,
+                                    compactText = true,
                                 )
                             }
                         }
@@ -448,8 +453,8 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                         LazyRow(
                             state = railListState,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-                            modifier = Modifier.fillMaxWidth().height(242.dp),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                            modifier = Modifier.fillMaxWidth().height(226.dp),
                         ) {
                             itemsIndexed(ordered, key = { _, item -> item.id }) { idx, item ->
                                 val isCurrent = idx == current
@@ -460,6 +465,7 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                                         .width(106.dp)
                                         .then(if (isCurrent) Modifier.focusRequester(entryFocus) else Modifier),
                                     activeSpotlight = isCurrent,
+                                    compactText = true,
                                     onFocused = {
                                         if (idx != current) {
                                             index = idx
@@ -525,13 +531,14 @@ private fun PreviewStage(card: DramaCard, preview: TvPreview, modifier: Modifier
         )
         val badgeText = when {
             preview.failed -> "试看暂不可用"
-            preview.rendered -> "第 1 集试看 · ${if (preview.muted) "静音" else "有声"}"
+            preview.rendered -> "${if (preview.muted) "静音" else "有声"}·第1集"
             else -> "准备试看…"
         }
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(8.dp)
+                .widthIn(max = 156.dp)
                 .clip(RoundedCornerShape(999.dp))
                 .background(Color(0xC0121016))
                 .border(1.dp, TvPalette.Line, RoundedCornerShape(999.dp))
@@ -545,7 +552,14 @@ private fun PreviewStage(card: DramaCard, preview: TvPreview, modifier: Modifier
                     .clip(CircleShape)
                     .background(if (preview.failed) TvPalette.Dim else if (preview.rendered) Color(0xFFFF5A42) else TvPalette.Peach),
             )
-            Text(badgeText, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                badgeText,
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

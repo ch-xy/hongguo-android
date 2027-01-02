@@ -11,8 +11,11 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -76,6 +79,20 @@ internal val tvQualities = PlaybackQualities
 internal fun qualityLabel(value: String) = playbackQualityLabel(value)
 private const val WatchEpisodeGroupSize = 30
 
+/**
+ * Unlike the TV default PivotBringIntoViewSpec (which scrolls the focused view to 30% of the
+ * viewport even when it is already fully visible), only scroll the minimum distance needed.
+ * This keeps the detail page stable while moving focus among the action buttons.
+ */
+private object DetailMinimalBringIntoViewSpec : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        if (size >= containerSize) return 0f
+        val leading = if (offset < 0f) offset else 0f
+        val trailing = if (offset + size > containerSize) offset + size - containerSize else 0f
+        return leading + trailing
+    }
+}
+
 /** Position of the previous episode, or null when the current episode is the first one (or out of range). */
 internal fun tvPreviousEpisodePosition(position: Int, episodeCount: Int): Int? =
     (position - 1).takeIf { it in 0 until episodeCount }
@@ -94,6 +111,7 @@ internal fun TvWatch(state: HongguoUiState, model: HongguoViewModel, account: Ac
 
 /* ==================== Immersive Cinema Drama Detail ==================== */
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun WatchDetail(state: HongguoUiState, model: HongguoViewModel, account: AccountViewModel) {
     val card = state.selectedCard ?: return
@@ -118,6 +136,7 @@ private fun WatchDetail(state: HongguoUiState, model: HongguoViewModel, account:
         }
     }
 
+    CompositionLocalProvider(LocalBringIntoViewSpec provides DetailMinimalBringIntoViewSpec) {
     Box(Modifier.fillMaxSize().background(TvPalette.Canvas)) {
         TvAmbientBackdrop(detail?.cover ?: card.cover, alpha = 0.45f)
 
@@ -348,6 +367,7 @@ private fun WatchDetail(state: HongguoUiState, model: HongguoViewModel, account:
 
         TvKeyHintsBar("方向键 浏览/选集 · OK 播放 · 返回 上一页", Modifier.align(Alignment.BottomEnd))
     }
+    }
 
     if (chooser) TvEpisodeChooser(state, account, { chooser = false }, model::playEpisode, model::playSeason)
 }
@@ -447,13 +467,27 @@ internal fun TvEpisodeChooser(
     val start = page * groupSize
     val end = minOf(start + groupSize, detail.episodes.size)
     val focus = remember { FocusRequester() }
-    var focusEpisodeOnPage by remember { mutableStateOf(true) }
+    var focusEpisodeOnPage by remember(detail.id) { mutableStateOf(true) }
+    var focusedIndex by remember(detail.id) { mutableStateOf(-1) }
     val focusIndex = if (selected in start until end) selected else start
-    LaunchedEffect(detail.id, page) {
-        if (focusEpisodeOnPage) {
+    LaunchedEffect(detail.id, page, focusEpisodeOnPage) {
+        if (!focusEpisodeOnPage) return@LaunchedEffect
+        // The dialog window may not be laid out on the first frame, so retry until the
+        // selected episode actually receives focus instead of giving up silently.
+        repeat(36) {
+            if (focusedIndex == focusIndex) {
+                // Confirm the dialog's own initial focus pass does not steal focus back.
+                withFrameNanos { }
+                withFrameNanos { }
+                if (focusedIndex == focusIndex) {
+                    focusEpisodeOnPage = false
+                    return@LaunchedEffect
+                }
+            }
             runCatching { focus.requestFocus() }
-            focusEpisodeOnPage = false
+            withFrameNanos { }
         }
+        focusEpisodeOnPage = false
     }
     TvSideSheet("选集", dismiss, subtitle = "全 ${detail.episodes.size} 集 · 当前第 ${selected + 1} 集") {
         SeasonSelector(detail, state, account) { work ->
@@ -509,7 +543,14 @@ internal fun TvEpisodeChooser(
                         TvButton(
                             label = "${detail.episodes[index].index}",
                             onClick = { dismiss(); select(index) },
-                            modifier = Modifier.weight(1f).then(target).testTag("tv_episode_${index + 1}"),
+                            modifier = Modifier
+                                .weight(1f)
+                                .then(target)
+                                .onFocusChanged { state ->
+                                    if (state.isFocused) focusedIndex = index
+                                    else if (focusedIndex == index) focusedIndex = -1
+                                }
+                                .testTag("tv_episode_${index + 1}"),
                             selected = index == selected,
                             played = history?.hasPlayed(detail.episodes[index]) == true,
                             compact = true,

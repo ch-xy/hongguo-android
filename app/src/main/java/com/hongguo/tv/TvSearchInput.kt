@@ -390,6 +390,7 @@ internal fun TvSearchWorkspace(
                             empty = "没有找到相关剧集",
                             firstFocus = resultFocus,
                             columns = GridCells.Fixed(3),
+                            compactText = true,
                         )
                     }
                 } else if (state.home.items.isNotEmpty()) {
@@ -403,6 +404,7 @@ internal fun TvSearchWorkspace(
                         more = {},
                         empty = "",
                         columns = GridCells.Fixed(3),
+                        compactText = true,
                     )
                 }
             }
