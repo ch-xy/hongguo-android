@@ -92,6 +92,7 @@ private fun tvPreview(
     speed: Float = 1f,
     startMuted: Boolean = true,
     debounceMs: Long = 450L,
+    useHomePreload: Boolean = false,
 ): TvPreview {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -108,7 +109,9 @@ private fun tvPreview(
         var player: ExoPlayer? = null
         var watchTime: WatchTimeBinding? = null
         try {
-            val (detail, media) = model.preparePreviewEpisode(card, resume = null, quality = quality)
+            val prepared = (if (useHomePreload) model.takeHomePlaybackPreview(card, quality) else null)
+                ?: model.preparePreviewEpisode(card, resume = null, quality = quality)
+            val (detail, media) = prepared
             video = media
             if (media.session == null && media.path.isNotBlank()) {
                 Stream.pin(media.path)
@@ -186,7 +189,7 @@ internal fun TvHome(
     val application = LocalContext.current.applicationContext as HongguoApplication
     val account by application.accountRepository.state.collectAsStateWithLifecycle()
     val owner = account.profile?.id?.takeIf { account.sessionStatus == AccountSessionStatus.LOGGED_IN }.orEmpty()
-    HomeChannelContent(state, owner) { HomeChannel(state, model, entryFocus) }
+    key(owner, state.homeFeed) { HomeChannel(state, model, entryFocus) }
 }
 
 @Composable
@@ -231,7 +234,8 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
         quality = if (playMode) state.playbackQuality else "",
         speed = if (playMode) state.playbackSpeed else 1f,
         startMuted = !playMode,
-        debounceMs = if (playMode) 150L else 450L,
+        debounceMs = if (playMode) 0L else 450L,
+        useHomePreload = playMode,
     )
     val railFocused by rememberUpdatedState(LocalRailFocused.current)
     val windowFocused = LocalWindowInfo.current.isWindowFocused
@@ -257,6 +261,21 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
             clockText = fmt.format(Date())
             delay(15_000L)
         }
+    }
+    val upcomingCards = remember(ordered, current, playMode) {
+        if (playMode && current in ordered.indices) ordered.drop(current + 1).take(2) else emptyList()
+    }
+    val playbackStarted = preview.rendered || preview.playing
+    LaunchedEffect(playMode, playbackStarted, card?.id, upcomingCards.map { it.id }, state.playbackQuality) {
+        if (!playMode) {
+            model.clearHomePlaybackPreloads()
+            return@LaunchedEffect
+        }
+        if (card == null || !playbackStarted) return@LaunchedEffect
+        model.cacheHomePlayback(upcomingCards, card.id, state.playbackQuality)
+    }
+    DisposableEffect(Unit) {
+        onDispose { model.clearHomePlaybackPreloads() }
     }
 
     fun selectCardAt(target: Int): Boolean {
@@ -384,130 +403,130 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                         .weight(1f)
                         .testTag("tv_home_play_mode"),
                 ) {
-                    BoxWithConstraints(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .clipToBounds()
-                            .testTag("tv_home_player_area"),
+                            .padding(top = 4.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val previewDetail = preview.detail
-                        val previewPlayer = preview.player
-                        val band = maxHeight * DanmakuPrefs.coverageFraction(state.danmaku.coverage)
-                        val previewEpisode = previewDetail?.episodes?.firstOrNull()
-                        Box(
+                        BoxWithConstraints(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black),
+                                .fillMaxHeight()
+                                .aspectRatio(16f / 9f)
+                                .clipToBounds()
+                                .testTag("tv_home_player_area"),
                         ) {
-                            PreviewStage(
-                                card = card,
-                                preview = preview,
-                                modifier = Modifier.fillMaxSize(),
-                                fitVideo = true,
-                                framed = false,
-                                showBadge = false,
-                                showBottomScrim = false,
-                            )
-                            if (state.danmaku.enabled && preview.rendered && preview.durationMs > 0 &&
-                                previewPlayer != null && previewDetail != null && previewEpisode != null
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(band)
-                                        .clipToBounds(),
-                                ) {
-                                    DanmakuOverlay(
-                                        previewDetail.id,
-                                        previewEpisode.id,
-                                        preview.durationMs,
-                                        previewPlayer,
-                                        state.danmaku,
-                                        bandHeightPx = with(LocalDensity.current) { band.toPx() },
-                                        clipToBand = true,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
-                            }
-                            // Clicking the picture is equivalent to pressing 正片.
+                            val previewDetail = preview.detail
+                            val previewPlayer = preview.player
+                            val band = maxHeight * DanmakuPrefs.coverageFraction(state.danmaku.coverage)
+                            val previewEpisode = previewDetail?.episodes?.firstOrNull()
                             Box(
-                                Modifier
+                                modifier = Modifier
                                     .fillMaxSize()
-                                    .pointerInput(card.id) {
-                                        detectTapGestures { playCard(card) }
+                                    .background(Color.Black),
+                            ) {
+                                PreviewStage(
+                                    card = card,
+                                    preview = preview,
+                                    modifier = Modifier.fillMaxSize(),
+                                    fitVideo = true,
+                                    framed = false,
+                                    showBadge = false,
+                                    showBottomScrim = false,
+                                    showCoverWhenLoading = false,
+                                )
+                                if (state.danmaku.enabled && preview.rendered && preview.durationMs > 0 &&
+                                    previewPlayer != null && previewDetail != null && previewEpisode != null
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(band)
+                                            .clipToBounds(),
+                                    ) {
+                                        DanmakuOverlay(
+                                            previewDetail.id,
+                                            previewEpisode.id,
+                                            preview.durationMs,
+                                            previewPlayer,
+                                            state.danmaku,
+                                            bandHeightPx = with(LocalDensity.current) { band.toPx() },
+                                            clipToBand = true,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
                                     }
-                                    .testTag("tv_home_player_surface"),
-                            )
-                            if (preview.failed) {
-                                Text(
-                                    "试看暂不可用",
-                                    color = TvPalette.DangerInk,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier
-                                        .align(Alignment.Center)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0xD8151319))
-                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                }
+                                // Clicking the picture is equivalent to pressing 观看正片.
+                                Box(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .pointerInput(card.id) {
+                                            detectTapGestures { playCard(card) }
+                                        }
+                                        .testTag("tv_home_player_surface"),
                                 )
                             }
-                            // Top overlay mirrors the TV player chrome: info on the left, clock on the right.
-                            Row(
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .fillMaxWidth()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(
-                                                Color.Black.copy(alpha = 0.86f),
-                                                Color.Black.copy(alpha = 0.35f),
-                                                Color.Transparent,
-                                            ),
-                                        ),
-                                    )
-                                    .padding(horizontal = 36.dp, vertical = 20.dp),
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                        }
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .padding(start = 12.dp)
+                                .testTag("tv_home_player_info"),
+                        ) {
+                            val previewDetail = preview.detail
+                            val title = card.title.trim()
+                            val totalEpisodes = previewDetail?.episodes?.size?.takeIf { it > 0 } ?: card.episodeCount
+                            val maxTitleChars = (((maxHeight - 54.dp).value) / 22f).toInt().coerceIn(1, 60)
+                            val displayTitle = if (title.length <= maxTitleChars) {
+                                title
+                            } else {
+                                title.take((maxTitleChars - 1).coerceAtLeast(1)) + "…"
+                            }
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Column(
                                     modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Top,
                                 ) {
-                                    Text(
-                                        card.title,
-                                        color = Color.White,
-                                        fontSize = 22.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    val episodeInfo = when {
-                                        previewDetail != null && previewEpisode != null ->
-                                            "第 ${previewEpisode.index} 集 / 全 ${previewDetail.episodes.size} 集"
-                                        card.episodeCount > 0 -> "全 ${card.episodeCount} 集"
-                                        else -> ""
+                                    displayTitle.forEach { ch ->
+                                        Text(
+                                            text = ch.toString(),
+                                            color = Color.White,
+                                            fontSize = 20.sp,
+                                            lineHeight = 22.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
                                     }
-                                    val info = listOf(
-                                        episodeInfo,
-                                        qualityLabel(state.playbackQuality),
-                                        speedLabel(state.playbackSpeed),
-                                    ).filter { it.isNotBlank() }.joinToString(" · ")
+                                }
+                                Column(
+                                    modifier = Modifier.padding(bottom = 2.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    if (totalEpisodes > 0) {
+                                        Text(
+                                            text = "全 $totalEpisodes 集",
+                                            color = TvPalette.Muted,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
                                     Text(
-                                        info,
-                                        color = TvPalette.Muted,
-                                        fontSize = 14.sp,
+                                        text = clockText,
+                                        color = Color.White.copy(alpha = 0.85f),
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                        softWrap = false,
                                     )
                                 }
-                                Spacer(Modifier.width(16.dp))
-                                Text(
-                                    clockText,
-                                    color = Color.White.copy(alpha = 0.85f),
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
                             }
                         }
                     }
@@ -523,15 +542,6 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            TvButton(
-                                label = "正片",
-                                onClick = { playCard(card) },
-                                modifier = Modifier.testTag("tv_home_play"),
-                                primary = true,
-                                icon = AppIcons.PlayFilled,
-                                compact = true,
-                                dense = true,
-                            )
                             val playLabel = when {
                                 preview.failed -> "重试"
                                 preview.player == null -> "加载中"
@@ -563,7 +573,7 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                                 dense = true,
                             )
                             TvButton(
-                                label = "上部",
+                                label = "上一部",
                                 onClick = { stepCard(-1) },
                                 modifier = Modifier.testTag("tv_home_previous"),
                                 enabled = current > 0,
@@ -572,13 +582,22 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                                 dense = true,
                             )
                             TvButton(
-                                label = "下部",
+                                label = "观看正片",
+                                onClick = { playCard(card) },
+                                modifier = Modifier.testTag("tv_home_play"),
+                                primary = true,
+                                icon = AppIcons.PlayFilled,
+                                compact = true,
+                                dense = true,
+                            )
+                            TvButton(
+                                label = "下一部",
                                 onClick = { stepCard(1) },
                                 modifier = Modifier
                                     .focusRequester(entryFocus)
                                     .testTag("tv_home_next"),
                                 enabled = current < ordered.lastIndex,
-                                icon = AppIcons.ChevronRight,
+                                trailingIcon = AppIcons.ChevronRight,
                                 compact = true,
                                 dense = true,
                             )
@@ -935,6 +954,7 @@ private fun PreviewStage(
     framed: Boolean = true,
     showBadge: Boolean = true,
     showBottomScrim: Boolean = true,
+    showCoverWhenLoading: Boolean = true,
 ) {
     val shape = RoundedCornerShape(14.dp)
     val stageModifier = if (framed) {
@@ -949,7 +969,7 @@ private fun PreviewStage(
         stageModifier,
         contentAlignment = Alignment.Center,
     ) {
-        if (!preview.rendered) {
+        if (!preview.rendered && showCoverWhenLoading) {
             AsyncImage(
                 model = card.cover,
                 contentDescription = card.title,
