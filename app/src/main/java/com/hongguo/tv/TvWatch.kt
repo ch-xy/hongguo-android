@@ -74,6 +74,7 @@ internal val tvSpeeds = PlaybackSpeeds
 internal fun speedLabel(value: Float) = playbackSpeedLabel(value)
 internal val tvQualities = PlaybackQualities
 internal fun qualityLabel(value: String) = playbackQualityLabel(value)
+private const val WatchEpisodeGroupSize = 30
 
 /** Position of the previous episode, or null when the current episode is the first one (or out of range). */
 internal fun tvPreviousEpisodePosition(position: Int, episodeCount: Int): Int? =
@@ -104,7 +105,7 @@ private fun WatchDetail(state: HongguoUiState, model: HongguoViewModel, account:
     var inlineGroup by rememberSaveable(card.id) { mutableIntStateOf(0) }
     LaunchedEffect(state.episodePosition, episodes.size) {
         if (episodes.isNotEmpty() && state.episodePosition in episodes.indices) {
-            inlineGroup = state.episodePosition / 20
+            inlineGroup = state.episodePosition / WatchEpisodeGroupSize
         }
     }
     val primary = remember { FocusRequester() }
@@ -230,12 +231,14 @@ private fun WatchDetail(state: HongguoUiState, model: HongguoViewModel, account:
                                 modifier = Modifier.focusRequester(primary).testTag("tv_detail_play"),
                                 primary = true,
                                 icon = AppIcons.PlayFilled,
+                                scaleOnFocus = false,
                             )
                             TvButton(
                                 label = "全部选集",
                                 onClick = { chooser = true },
                                 modifier = Modifier.testTag("tv_detail_episodes"),
                                 icon = AppIcons.FormatListBulleted,
+                                scaleOnFocus = false,
                             )
                         } else if (!state.loadingDetail && state.detailError == null) {
                             Text("暂时没有可播放的集数", color = TvPalette.Muted, fontSize = 14.sp)
@@ -246,6 +249,13 @@ private fun WatchDetail(state: HongguoUiState, model: HongguoViewModel, account:
                             onClick = { model.toggleFavorite(card) },
                             selected = favorited,
                             icon = if (favorited) AppIcons.StarFilled else AppIcons.Star,
+                            scaleOnFocus = false,
+                        )
+                        TvButton(
+                            label = "返回",
+                            onClick = { model.closeDetail() },
+                            modifier = Modifier.testTag("tv_detail_back"),
+                            scaleOnFocus = false,
                         )
                     }
 
@@ -280,14 +290,17 @@ private fun WatchDetail(state: HongguoUiState, model: HongguoViewModel, account:
                 }
             }
 
-            // Inline quick episodes & seasons so users can jump straight to any episode without a modal
+            // Inline seasons & quick episodes so users can jump straight to any episode without a modal
             if (detail != null && episodes.isNotEmpty()) {
-                val totalGroups = (episodes.size + 19) / 20
+                val totalGroups = (episodes.size + WatchEpisodeGroupSize - 1) / WatchEpisodeGroupSize
                 val safeGroup = inlineGroup.coerceIn(0, (totalGroups - 1).coerceAtLeast(0))
-                val start = safeGroup * 20
-                val end = minOf(start + 20, episodes.size)
+                val start = safeGroup * WatchEpisodeGroupSize
+                val end = minOf(start + WatchEpisodeGroupSize, episodes.size)
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SeasonSelector(detail, state, account) { work ->
+                        model.playSeason(detail.id, work)
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -299,8 +312,8 @@ private fun WatchDetail(state: HongguoUiState, model: HongguoViewModel, account:
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             for (g in 0 until totalGroups) {
-                                val a = g * 20 + 1
-                                val b = minOf(a + 19, episodes.size)
+                                val a = g * WatchEpisodeGroupSize + 1
+                                val b = minOf(a + WatchEpisodeGroupSize - 1, episodes.size)
                                 TvChip(
                                     label = "$a–$b",
                                     selected = g == safeGroup,
@@ -308,9 +321,6 @@ private fun WatchDetail(state: HongguoUiState, model: HongguoViewModel, account:
                                 )
                             }
                         }
-                    }
-                    SeasonSelector(detail, state, account) { work ->
-                        model.playSeason(detail.id, work)
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(2.dp)) {
                         for (row in (start until end).chunked(10)) {
@@ -431,34 +441,67 @@ internal fun TvEpisodeChooser(
     if (detail.episodes.isEmpty()) return
     val selected = state.episodePosition
     val history = state.history.firstOrNull { it.card.id == detail.id }
-    var page by rememberSaveable(detail.id) { mutableIntStateOf(selected.coerceIn(detail.episodes.indices) / 20) }
-    val start = page * 20
-    val end = minOf(start + 20, detail.episodes.size)
+    val groupSize = WatchEpisodeGroupSize
+    val lastPage = (detail.episodes.size - 1) / groupSize
+    var page by rememberSaveable(detail.id) { mutableIntStateOf(selected.coerceIn(detail.episodes.indices) / groupSize) }
+    val start = page * groupSize
+    val end = minOf(start + groupSize, detail.episodes.size)
     val focus = remember { FocusRequester() }
+    var focusEpisodeOnPage by remember { mutableStateOf(true) }
+    val focusIndex = if (selected in start until end) selected else start
+    LaunchedEffect(detail.id, page) {
+        if (focusEpisodeOnPage) {
+            runCatching { focus.requestFocus() }
+            focusEpisodeOnPage = false
+        }
+    }
     TvSideSheet("选集", dismiss, subtitle = "全 ${detail.episodes.size} 集 · 当前第 ${selected + 1} 集") {
+        SeasonSelector(detail, state, account) { work ->
+            dismiss()
+            playSeason(detail.id, work)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TvButton("上一组", { page-- }, enabled = page > 0, compact = true)
+            TvButton(
+                label = "上一组",
+                onClick = {
+                    if (page > 0) {
+                        val nextPage = page - 1
+                        focusEpisodeOnPage = nextPage == 0
+                        page = nextPage
+                    }
+                },
+                enabled = page > 0,
+                icon = AppIcons.ChevronLeft,
+                compact = true,
+            )
             Text(
                 "${start + 1}–$end / ${detail.episodes.size}",
                 Modifier.weight(1f),
                 color = TvPalette.Muted,
                 fontSize = 13.5.sp,
             )
-            TvButton("下一组", { page++ }, enabled = end < detail.episodes.size, compact = true)
+            TvButton(
+                label = "下一组",
+                onClick = {
+                    if (page < lastPage) {
+                        val nextPage = page + 1
+                        focusEpisodeOnPage = nextPage == lastPage
+                        page = nextPage
+                    }
+                },
+                enabled = page < lastPage,
+                trailingIcon = AppIcons.ChevronRight,
+                compact = true,
+            )
         }
-        val focusIndex = if (selected in start until end) selected else start
-        // Keep Up inside the episodes and seasons before moving to the page controls.
         Column(
             Modifier
+                .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .focusGroup()
                 .padding(2.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SeasonSelector(detail, state, account) { work ->
-                dismiss()
-                playSeason(detail.id, work)
-            }
             for (row in (start until end).chunked(5)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { index ->
@@ -476,7 +519,6 @@ internal fun TvEpisodeChooser(
                 }
             }
         }
-        LaunchedEffect(detail.id, page) { focus.requestFocus() }
     }
 }
 

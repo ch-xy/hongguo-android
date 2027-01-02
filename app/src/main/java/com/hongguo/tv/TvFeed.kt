@@ -397,14 +397,14 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                 }
 
                 // Bottom Horizontal Poster Rail (Browse smoothly with Left/Right; OK plays directly!)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = if (continueMode) "继续观看" else "精选选片轨",
+                            text = if (continueMode) "继续观看" else "精选剧集",
                             color = Color.White,
                             fontSize = 15.5.sp,
                             fontWeight = FontWeight.Bold,
@@ -433,17 +433,14 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                                 val sub = entry.completedCaption ?: if (entry.episodeIndex > 0) {
                                     "第 ${entry.episodeIndex} 集 · ${libraryPositionLabel(entry.positionMs)}"
                                 } else {
-                                    "全 ${entry.card.episodeCount} 集"
+                                    null
                                 }
                                 TvPosterCard(
                                     card = entry.card,
                                     onClick = { model.openLibrary(entry) },
                                     modifier = Modifier.width(106.dp),
-                                    badge = if (entry.episodeIndex > 0) "第 ${entry.episodeIndex} 集" else null,
                                     subtitle = sub,
                                     progress = progressFraction,
-                                    titleMaxLines = 2,
-                                    titleMinLines = 2,
                                 )
                             }
                         }
@@ -463,8 +460,6 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
                                         .width(106.dp)
                                         .then(if (isCurrent) Modifier.focusRequester(entryFocus) else Modifier),
                                     activeSpotlight = isCurrent,
-                                    titleMaxLines = 2,
-                                    titleMinLines = 2,
                                     onFocused = {
                                         if (idx != current) {
                                             index = idx

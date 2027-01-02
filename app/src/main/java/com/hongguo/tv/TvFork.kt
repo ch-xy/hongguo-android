@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hongguo.tv
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -51,6 +52,8 @@ internal fun ForkRanking(
     var restoreFilter by rememberSaveable { mutableStateOf(false) }
     val filterFocus = remember { FocusRequester() }
     val selectedTabFocus = remember { FocusRequester() }
+    val selectedSubFocus = remember { FocusRequester() }
+    var focusedSubId by remember { mutableStateOf<String?>(null) }
     val dramaFocus = remember { DramaFocusTracker() }
     LaunchedEffect(Unit) { model.ensureForkRank() }
 
@@ -71,7 +74,12 @@ internal fun ForkRanking(
         }
     }
 
-    DramaBackToTabHandler(dramaFocus) { runCatching { selectedTabFocus.requestFocus() } }
+    BackHandler(enabled = dramaFocus.hasDramaFocused || focusedSubId != null) {
+        if (dramaFocus.hasDramaFocused && runCatching { selectedSubFocus.requestFocus() }.getOrDefault(false)) {
+            return@BackHandler
+        }
+        runCatching { selectedTabFocus.requestFocus() }
+    }
     CompositionLocalProvider(LocalDramaFocusTracker provides dramaFocus) {
     Column(
         modifier = Modifier.fillMaxSize().testTag("tv_fork_rank"),
@@ -113,10 +121,17 @@ internal fun ForkRanking(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             subOptions.forEach { sub ->
+                val selected = sub.id == rank.selection.sub
                 TvChip(
                     label = sub.label,
-                    selected = sub.id == rank.selection.sub,
+                    selected = selected,
                     onClick = { model.selectForkRankBoard(sub.id) },
+                    modifier = Modifier
+                        .then(if (selected) Modifier.focusRequester(selectedSubFocus) else Modifier)
+                        .onFocusChanged { state ->
+                            if (state.isFocused) focusedSubId = sub.id
+                            else if (focusedSubId == sub.id) focusedSubId = null
+                        },
                 )
             }
         }
@@ -234,7 +249,9 @@ internal fun ForkNewDrama(
         if (tab == ForkNewTab.CALENDAR) model.ensureForkCalendar()
     }
 
-    DramaBackToTabHandler(dramaFocus) { runCatching { selectedTabFocus.requestFocus() } }
+    DramaBackToTabHandler(dramaFocus, enabled = tab == ForkNewTab.RECOMMEND) {
+        runCatching { selectedTabFocus.requestFocus() }
+    }
     CompositionLocalProvider(LocalDramaFocusTracker provides dramaFocus) {
     Column(
         modifier = Modifier.fillMaxSize().testTag("tv_fork_new"),
@@ -289,6 +306,8 @@ internal fun ForkNewDrama(
             ForkNewTab.CALENDAR -> ForkCalendarBoard(
                 state = state.forkCalendar,
                 model = model,
+                dramaFocus = dramaFocus,
+                onBackToTopTab = { runCatching { selectedTabFocus.requestFocus() } },
                 onUpcoming = { notice = it },
             )
         }
@@ -313,11 +332,26 @@ internal fun ForkNewDrama(
 private fun ForkCalendarBoard(
     state: ForkCalendarState,
     model: HongguoViewModel,
+    dramaFocus: DramaFocusTracker,
+    onBackToTopTab: () -> Unit,
     onUpcoming: (ForkCalendarItem) -> Unit,
 ) {
     val listState = rememberLazyListState()
+    val selectedDateFocus = remember { FocusRequester() }
+    var focusedDate by remember { mutableStateOf<String?>(null) }
     val dates = remember(state.dates, state.selectedDate) {
         state.dates.ifEmpty { listOfNotNull(state.selectedDate.takeIf { it.isNotEmpty() }) }
+    }
+
+    BackHandler(enabled = dramaFocus.hasDramaFocused || focusedDate != null) {
+        if (dramaFocus.hasDramaFocused && runCatching { selectedDateFocus.requestFocus() }.getOrDefault(false)) {
+            return@BackHandler
+        }
+        onBackToTopTab()
+    }
+
+    LaunchedEffect(state.selectedDate) {
+        listState.scrollToItem(0)
     }
 
     LaunchedEffect(listState, state.items.size, state.hasMore, state.loading, state.error) {
@@ -341,6 +375,12 @@ private fun ForkCalendarBoard(
                         label = calendarDateLabel(date, state.currentDate),
                         selected = selected,
                         onClick = { model.selectForkCalendarDate(date) },
+                        modifier = Modifier
+                            .then(if (selected) Modifier.focusRequester(selectedDateFocus) else Modifier)
+                            .onFocusChanged { focusState ->
+                                if (focusState.isFocused) focusedDate = date
+                                else if (focusedDate == date) focusedDate = null
+                            },
                     )
                 }
             }

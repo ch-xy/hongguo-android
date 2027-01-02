@@ -682,13 +682,10 @@ private fun ShelfPage(state: HongguoUiState, model: HongguoViewModel) {
                             else -> null
                         }
                     } else null
-                    val badge = if (history && entry.episodeIndex > 0) "第 ${entry.episodeIndex} 集" else null
-                    val sub = entry.completedCaption ?: if (entry.episodeIndex > 0) {
+                    val statusLabel = if (entry.episodeIndex > 0) {
                         "第 ${entry.episodeIndex} 集 · ${libraryPositionLabel(entry.positionMs)}"
-                    } else if (entry.card.episodeCount > 0) {
-                        "全 ${entry.card.episodeCount} 集"
                     } else {
-                        "已收藏"
+                        "未观看"
                     }
 
                     TvPosterCard(
@@ -699,8 +696,7 @@ private fun ShelfPage(state: HongguoUiState, model: HongguoViewModel) {
                             else model.removeFavorite(entry.card)
                         },
                         modifier = Modifier,
-                        badge = badge,
-                        subtitle = sub,
+                        bottomLeftLabel = statusLabel,
                         progress = progressFraction,
                         removing = managing,
                     )

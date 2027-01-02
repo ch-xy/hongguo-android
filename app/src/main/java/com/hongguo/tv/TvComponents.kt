@@ -116,14 +116,16 @@ internal fun TvButton(
     selected: Boolean = false,
     enabled: Boolean = true,
     icon: ImageVector? = null,
+    trailingIcon: ImageVector? = null,
     primary: Boolean = false,
     danger: Boolean = false,
     compact: Boolean = false,
     played: Boolean = false,
+    scaleOnFocus: Boolean = true,
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(if (compact) 8.dp else 10.dp)
-    val scale by animateFloatAsState(if (focused) 1.05f else 1f, TvFocusSpring, label = "tvBtnScale")
+    val scale by animateFloatAsState(if (focused && scaleOnFocus) 1.05f else 1f, TvFocusSpring, label = "tvBtnScale")
     val bgColor by animateColorAsState(
         when {
             !enabled -> Color(0xFF211E24)
@@ -183,6 +185,9 @@ internal fun TvButton(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (trailingIcon != null) {
+            Icon(trailingIcon, contentDescription = null, modifier = Modifier.size(if (compact) 15.dp else 17.dp), tint = textColor)
+        }
     }
 }
 
@@ -272,11 +277,12 @@ internal fun TvPosterCard(
     rank: Int? = null,
     badge: String? = null,
     subtitle: String? = null,
+    bottomLeftLabel: String? = null,
     progress: Float? = null,
     activeSpotlight: Boolean = false,
     removing: Boolean = false,
-    titleMaxLines: Int = 1,
-    titleMinLines: Int = 1,
+    titleMaxLines: Int = 2,
+    titleMinLines: Int = 2,
     onFocused: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -338,47 +344,72 @@ internal fun TvPosterCard(
                     .height(44.dp)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)))),
             )
-            if (rank != null && rank > 0) {
-                val (badgeBg, badgeInk) = when (rank) {
-                    1 -> TvPalette.Gold to Color(0xFF241604)
-                    2 -> TvPalette.Silver to Color(0xFF191D24)
-                    3 -> TvPalette.Bronze to Color(0xFF241005)
-                    else -> Color(0xCC141218) to Color.White
-                }
+            val topLeftBadge = if (card.episodeCount > 0) "全 ${card.episodeCount} 集" else badge
+            if (!topLeftBadge.isNullOrBlank()) {
                 Box(
                     Modifier
                         .align(Alignment.TopStart)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(badgeBg)
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                ) {
-                    Text("#$rank", color = badgeInk, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-                }
-            }
-            if (removing) {
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xE6D63028))
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                ) {
-                    Text("移除", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            val bottomBadge = badge ?: if (card.episodeCount > 0) "全 ${card.episodeCount} 集" else null
-            if (!bottomBadge.isNullOrBlank()) {
-                Box(
-                    Modifier
-                        .align(Alignment.BottomEnd)
                         .padding(6.dp)
                         .clip(RoundedCornerShape(5.dp))
                         .background(Color(0xC8111014))
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
-                    Text(bottomBadge, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(topLeftBadge, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+            }
+            if ((rank != null && rank > 0) || removing) {
+                Row(
+                    Modifier.align(Alignment.TopEnd).padding(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (rank != null && rank > 0) {
+                        val (badgeBg, badgeInk) = when (rank) {
+                            1 -> TvPalette.Gold to Color(0xFF241604)
+                            2 -> TvPalette.Silver to Color(0xFF191D24)
+                            3 -> TvPalette.Bronze to Color(0xFF241005)
+                            else -> Color(0xCC141218) to Color.White
+                        }
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(badgeBg)
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                        ) {
+                            Text("#$rank", color = badgeInk, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                    if (removing) {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xE6D63028))
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                        ) {
+                            Text("移除", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+            if (!bottomLeftLabel.isNullOrBlank()) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(start = 6.dp, end = 6.dp, bottom = 7.dp),
+                ) {
+                    Text(
+                        text = bottomLeftLabel,
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(Color(0xC8111014))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
                 }
             }
             if (progress != null) {
@@ -408,14 +439,15 @@ internal fun TvPosterCard(
             maxLines = titleMaxLines.coerceAtLeast(1),
             overflow = TextOverflow.Ellipsis,
         )
-        val sub = subtitle ?: if (card.episodeCount > 0) "全 ${card.episodeCount} 集" else "精选短剧"
-        Text(
-            text = sub,
-            color = if (focused) TvPalette.Peach else TvPalette.Muted,
-            fontSize = 12.5.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                color = if (focused) TvPalette.Peach else TvPalette.Muted,
+                fontSize = 12.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
     }
 }
