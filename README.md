@@ -16,17 +16,17 @@
 
 ## 下载与安装
 
-当前正式版为 **v0.9.4.9**（versionCode 79），支持 Android **7.0 / API 24** 及以上（手机、平板与 Android TV / 电视盒子通用单包）。
+当前正式版为 **v0.9.4.10**（versionCode 80），支持 Android **7.0 / API 24** 及以上（手机、平板与 Android TV / 电视盒子通用单包）。
 
-本仓库为 fork 版本，应用内更新源指向 [ch-xy/hongguo-android](https://github.com/ch-xy/hongguo-android)，正式版更新清单为 `https://github.com/ch-xy/hongguo-android/releases/latest/download/update.json`。同签名旧版本（v0.9.4.8 及更早）可直接覆盖安装。
+本仓库为 fork 版本，应用内更新源指向 [ch-xy/hongguo-android](https://github.com/ch-xy/hongguo-android)，正式版更新清单为 `https://github.com/ch-xy/hongguo-android/releases/latest/download/update.json`。同签名旧版本（v0.9.4.9 及更早）可直接覆盖安装。
 
 | 下载方式 | 链接 |
 | --- | --- |
-| GitHub 直连 | [下载 v0.9.4.9 APK](https://github.com/ch-xy/hongguo-android/releases/download/v0.9.4.9/hongguo-android-0.9.4.9.apk) |
-| 加速线路 1 | [通过 gh-proxy.com 下载](https://gh-proxy.com/https://github.com/ch-xy/hongguo-android/releases/download/v0.9.4.9/hongguo-android-0.9.4.9.apk) |
-| 加速线路 2 | [通过 ghfast.top 下载](https://ghfast.top/https://github.com/ch-xy/hongguo-android/releases/download/v0.9.4.9/hongguo-android-0.9.4.9.apk) |
-| 加速线路 3 | [通过 gh.monlor.com 下载](https://gh.monlor.com/https://github.com/ch-xy/hongguo-android/releases/download/v0.9.4.9/hongguo-android-0.9.4.9.apk) |
-| 发布说明与源码 | [全部版本](https://github.com/ch-xy/hongguo-android/releases) · [v0.9.4.9 完整源码](https://github.com/ch-xy/hongguo-android/releases/download/v0.9.4.9/hongguo-android-0.9.4.9-source.zip) · [SHA-256 校验文件](https://github.com/ch-xy/hongguo-android/releases/download/v0.9.4.9/SHA256SUMS-0.9.4.9.txt) |
+| GitHub 直连 | [下载 v0.9.4.10 APK](https://github.com/ch-xy/hongguo-android/releases/download/v0.9.4.10/hongguo-android-0.9.4.10.apk) |
+| 加速线路 1 | [通过 gh-proxy.com 下载](https://gh-proxy.com/https://github.com/ch-xy/hongguo-android/releases/download/v0.9.4.10/hongguo-android-0.9.4.10.apk) |
+| 加速线路 2 | [通过 ghfast.top 下载](https://ghfast.top/https://github.com/ch-xy/hongguo-android/releases/download/v0.9.4.10/hongguo-android-0.9.4.10.apk) |
+| 加速线路 3 | [通过 gh.monlor.com 下载](https://gh.monlor.com/https://github.com/ch-xy/hongguo-android/releases/download/v0.9.4.10/hongguo-android-0.9.4.10.apk) |
+| 发布说明与源码 | [全部版本](https://github.com/ch-xy/hongguo-android/releases) · [v0.9.4.10 完整源码](https://github.com/ch-xy/hongguo-android/releases/download/v0.9.4.10/hongguo-android-0.9.4.10-source.zip) · [SHA-256 校验文件](https://github.com/ch-xy/hongguo-android/releases/download/v0.9.4.10/SHA256SUMS-0.9.4.10.txt) |
 
 下载后打开 APK，按 Android 系统提示完成安装。GitHub 连接不畅时可尝试加速线路，公共代理的可用性取决于网络与服务状态。
 

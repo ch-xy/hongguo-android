@@ -4,7 +4,7 @@
 
 - GitHub 仓库：[ch-xy/hongguo-android](https://github.com/ch-xy/hongguo-android)。
 - 首个支持在线更新的版本：`0.3.0`，`versionCode=3`，tag 为 `v0.3.0`。
-- 当前正式版为 `0.9.4.9`，`versionCode=79`，更新源为 `https://github.com/ch-xy/hongguo-android`。支持从 0.9.4.8（78）及更早的同签名版本直接覆盖升级；误指向其他仓库的 0.9.4.2 已撤回。
+- 当前正式版为 `0.9.4.10`，`versionCode=80`，更新源为 `https://github.com/ch-xy/hongguo-android`。支持从 0.9.4.9（79）及更早的同签名版本直接覆盖升级；误指向其他仓库的 0.9.4.2 已撤回。
 - 0.9.4.x 版本由 fork 分支维护，`feature` 改动与发布说明随对应版本 tag 一同提交。
 - 账号功能仍处于测试阶段。发行说明需简要说明官网验证、固定批次片单及可选进度上报的使用范围，实际登录与同步结果需用本人账号核对。
 - 应用 ID：`com.hongguo.android`；自 0.9.4-beta.5 起最低系统为 API 24。
