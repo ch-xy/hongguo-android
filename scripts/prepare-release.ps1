@@ -62,17 +62,14 @@ try {
         sizeBytes = (Get-Item -LiteralPath (Join-Path $output $apkName)).Length
         minSdk = $minimum
         notes = @'
-### 电视端首页播放模式布局与预缓存
-- 播放模式播放器改为 16:9 布局，剧集标题与信息移至右侧信息栏，操作按钮顺序调整，点击画面等同于“观看正片”。
-- 新增顺序预缓存：自动连播与手动切换下一部 / 上一部时直接使用已预缓存的内容，切换更流畅；最多预缓存之后两部，退出播放模式自动清理。
-
-### 更新地址与说明
-- 在线更新地址：https://github.com/ch-xy/hongguo-android ，正式版更新清单：https://github.com/ch-xy/hongguo-android/releases/latest/download/update.json
-- 本版本沿用同一签名，可直接覆盖安装 v0.9.4.12 及更早同签名版本。
-- 排行榜、新剧、左侧菜单交互、更新下载超时延长等既有功能保持不变。
+### 合并远端 main 并保持首页频道缓存
+- 合并远端仓库的 main 更新：保留上游“首页按频道缓存与 HomeChannelContent”结构，同时保留播放模式的 16:9 布局、右侧信息栏与顺序预缓存。
+- 修复合并后 FeedPreview 调用签名不匹配导致的编译问题。
 
 ### 说明
-- 手机版及其他页面功能保持不变。
+- 在线更新地址：https://github.com/ch-xy/hongguo-android ，正式版更新清单：https://github.com/ch-xy/hongguo-android/releases/latest/download/update.json
+- 本版本沿用同一签名，可直接覆盖安装 v0.9.4.13 及更早同签名版本。
+- 排行榜、新剧、左侧菜单交互、更新下载超时延长等既有功能保持不变。
 '@
         publishedAt = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
     }
