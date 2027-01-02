@@ -134,6 +134,8 @@ internal class DanmakuView(
      * 但算行数时只认这块带子，所以行距固定、最后一行可以稍微顶出去。
      */
     private var bandHeightPx = 0f
+    /** When true, comments are explicitly clipped to the band/view rectangle while drawing. */
+    private var clipToBand = false
     // Danmaku stay independent of the system font size: 18 here means 18dp, not 18sp, so a phone
     // with a huge reading font does not get two giant comments per screen.
     private val baseTextSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, textSizeSp, resources.displayMetrics)
@@ -526,6 +528,12 @@ internal class DanmakuView(
     }
 
     /** 告知视图“用户选的那块带子有多高”，视图自身高度可以比它多一点用于越界绘制。 */
+    fun setClipToBand(enabled: Boolean) {
+        if (clipToBand == enabled) return
+        clipToBand = enabled
+        invalidate()
+    }
+
     fun setBandHeight(px: Float) {
         if (bandHeightPx == px) return
         bandHeightPx = px
@@ -809,6 +817,10 @@ internal class DanmakuView(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (active.isEmpty()) return
+        if (clipToBand) {
+            canvas.save()
+            canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
+        }
         val position = currentRenderPos()
         val widthF = width.toFloat()
         val baseline = -paint.fontMetrics.ascent
@@ -832,6 +844,7 @@ internal class DanmakuView(
         if (fallbackAlphaApplied) {
             configureStylePaints(255)
         }
+        if (clipToBand) canvas.restore()
     }
 
     private fun drawItemDirect(canvas: Canvas, item: Active, x: Float, y: Float) {

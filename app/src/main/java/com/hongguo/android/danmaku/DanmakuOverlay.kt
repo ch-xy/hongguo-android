@@ -38,6 +38,8 @@ internal fun DanmakuOverlay(
     settings: DanmakuSettings,
     /** 用户设定的弹幕带高度（px）；视图本身会多留半行高度用于越界绘制。 */
     bandHeightPx: Float = 0f,
+    /** 首页内嵌播放器等需要严格限制在带内的场景启用。 */
+    clipToBand: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -75,6 +77,7 @@ internal fun DanmakuOverlay(
         factory = { context ->
             DanmakuView(context).also {
                 it.setBandHeight(bandHeightPx)
+                it.setClipToBand(clipToBand)
                 boundPrefs[0] = renderPrefs
                 it.applyPrefs(renderPrefs.opacity, renderPrefs.font, renderPrefs.speed,
                     renderPrefs.effect, renderPrefs.density, renderPrefs.mergeDuplicates)
@@ -85,6 +88,7 @@ internal fun DanmakuOverlay(
         },
         update = { view ->
             view.setBandHeight(bandHeightPx)
+            view.setClipToBand(clipToBand)
             if (boundPrefs[0] != renderPrefs) {
                 boundPrefs[0] = renderPrefs
                 view.applyPrefs(renderPrefs.opacity, renderPrefs.font, renderPrefs.speed,

@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -59,6 +60,9 @@ import com.hongguo.api.service.Stream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private val homeChannels = listOf(
     HomeFeed.GUESS to "推荐",
@@ -86,6 +90,7 @@ private fun tvPreview(
     retry: Int,
     quality: String = "",
     speed: Float = 1f,
+    startMuted: Boolean = true,
     debounceMs: Long = 450L,
 ): TvPreview {
     val context = LocalContext.current
@@ -117,7 +122,8 @@ private fun tvPreview(
             player = created
             watchTime = WatchTimeBinding(model.watchTimeTracker, created, lifecycle, Lifecycle.State.RESUMED)
             val failure = CompletableDeferred<Unit>()
-            created.volume = 0f
+            preview.muted = startMuted
+            created.volume = if (startMuted) 0f else 1f
             created.addListener(object : Player.Listener {
                 override fun onRenderedFirstFrame() { preview.rendered = true }
                 override fun onIsPlayingChanged(isPlaying: Boolean) { preview.playing = isPlaying }
@@ -158,6 +164,10 @@ private fun tvPreview(
     LaunchedEffect(preview.player, speed) {
         preview.player?.setPlaybackSpeed(speed.coerceIn(PlaybackSpeedRange))
     }
+    LaunchedEffect(preview.player, startMuted) {
+        preview.muted = startMuted
+        preview.player?.volume = if (startMuted) 0f else 1f
+    }
     return preview
 }
 
@@ -191,6 +201,7 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
     var preferred by rememberSaveable { mutableStateOf("") }
     var homeChooser by remember { mutableStateOf(false) }
     var homePanel by remember { mutableStateOf("") }
+    var clockText by remember { mutableStateOf("") }
     val selectedTabFocus = remember { FocusRequester() }
     val qualityFocus = remember { FocusRequester() }
     var homeEntryFocusHandled by remember { mutableStateOf(false) }
@@ -219,6 +230,7 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
         retry = retry,
         quality = if (playMode) state.playbackQuality else "",
         speed = if (playMode) state.playbackSpeed else 1f,
+        startMuted = !playMode,
         debounceMs = if (playMode) 150L else 450L,
     )
     val railFocused by rememberUpdatedState(LocalRailFocused.current)
@@ -238,6 +250,13 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
     }
     LaunchedEffect(card?.id) {
         if (homeChooser) homeChooser = false
+    }
+    LaunchedEffect(Unit) {
+        val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+        while (true) {
+            clockText = fmt.format(Date())
+            delay(15_000L)
+        }
     }
 
     fun selectCardAt(target: Int): Boolean {
@@ -359,181 +378,266 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
             }
 
             if (playMode && card != null) {
-                BoxWithConstraints(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
                         .testTag("tv_home_play_mode"),
                 ) {
-                    val previewDetail = preview.detail
-                    val previewPlayer = preview.player
-                    val band = maxHeight * DanmakuPrefs.coverageFraction(state.danmaku.coverage)
-                    Box(
+                    BoxWithConstraints(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color(0xFF0B0A0D), RoundedCornerShape(14.dp)),
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .clipToBounds()
+                            .testTag("tv_home_player_area"),
                     ) {
-                        PreviewStage(
-                            card = card,
-                            preview = preview,
-                            modifier = Modifier.fillMaxSize(),
-                            fitVideo = true,
-                            showBottomScrim = false,
-                        )
-                        if (state.danmaku.enabled && preview.rendered && preview.durationMs > 0 &&
-                            previewPlayer != null && previewDetail != null
+                        val previewDetail = preview.detail
+                        val previewPlayer = preview.player
+                        val band = maxHeight * DanmakuPrefs.coverageFraction(state.danmaku.coverage)
+                        val previewEpisode = previewDetail?.episodes?.firstOrNull()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black),
                         ) {
-                            val episode = previewDetail.episodes.firstOrNull()
-                            if (episode != null) {
-                                DanmakuOverlay(
-                                    previewDetail.id,
-                                    episode.id,
-                                    preview.durationMs,
-                                    previewPlayer,
-                                    state.danmaku,
-                                    bandHeightPx = with(LocalDensity.current) { band.toPx() },
-                                    modifier = Modifier.fillMaxWidth().height(band),
+                            PreviewStage(
+                                card = card,
+                                preview = preview,
+                                modifier = Modifier.fillMaxSize(),
+                                fitVideo = true,
+                                framed = false,
+                                showBadge = false,
+                                showBottomScrim = false,
+                            )
+                            if (state.danmaku.enabled && preview.rendered && preview.durationMs > 0 &&
+                                previewPlayer != null && previewDetail != null && previewEpisode != null
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(band)
+                                        .clipToBounds(),
+                                ) {
+                                    DanmakuOverlay(
+                                        previewDetail.id,
+                                        previewEpisode.id,
+                                        preview.durationMs,
+                                        previewPlayer,
+                                        state.danmaku,
+                                        bandHeightPx = with(LocalDensity.current) { band.toPx() },
+                                        clipToBand = true,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                            }
+                            // Clicking the picture is equivalent to pressing 正片.
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .pointerInput(card.id) {
+                                        detectTapGestures { playCard(card) }
+                                    }
+                                    .testTag("tv_home_player_surface"),
+                            )
+                            if (preview.failed) {
+                                Text(
+                                    "试看暂不可用",
+                                    color = TvPalette.DangerInk,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0xD8151319))
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                )
+                            }
+                            // Top overlay mirrors the TV player chrome: info on the left, clock on the right.
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .fillMaxWidth()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                Color.Black.copy(alpha = 0.86f),
+                                                Color.Black.copy(alpha = 0.35f),
+                                                Color.Transparent,
+                                            ),
+                                        ),
+                                    )
+                                    .padding(horizontal = 36.dp, vertical = 20.dp),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Text(
+                                        card.title,
+                                        color = Color.White,
+                                        fontSize = 22.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val episodeInfo = when {
+                                        previewDetail != null && previewEpisode != null ->
+                                            "第 ${previewEpisode.index} 集 / 全 ${previewDetail.episodes.size} 集"
+                                        card.episodeCount > 0 -> "全 ${card.episodeCount} 集"
+                                        else -> ""
+                                    }
+                                    val info = listOf(
+                                        episodeInfo,
+                                        qualityLabel(state.playbackQuality),
+                                        speedLabel(state.playbackSpeed),
+                                    ).filter { it.isNotBlank() }.joinToString(" · ")
+                                    Text(
+                                        info,
+                                        color = TvPalette.Muted,
+                                        fontSize = 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Spacer(Modifier.width(16.dp))
+                                Text(
+                                    clockText,
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.SemiBold,
                                 )
                             }
                         }
-                        // Clicking the picture is equivalent to pressing 观看正片.
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .pointerInput(card.id) {
-                                    detectTapGestures { playCard(card) }
-                                }
-                                .testTag("tv_home_player_surface"),
-                        )
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f), Color.Black.copy(alpha = 0.94f)),
-                                    ),
-                                )
-                                .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp)
+                            .testTag("tv_home_play_controls"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 3.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(start = 4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    TvButton(
-                                        label = "观看正片",
-                                        onClick = { playCard(card) },
-                                        modifier = Modifier.testTag("tv_home_play"),
-                                        primary = true,
-                                        icon = AppIcons.PlayFilled,
-                                        compact = true,
-                                    )
-                                    val playLabel = when {
-                                        preview.failed -> "重试"
-                                        preview.player == null -> "加载中"
-                                        preview.ended -> "播放"
-                                        preview.playing -> "暂停"
-                                        else -> "播放"
-                                    }
-                                    val playIcon = when {
-                                        preview.failed -> AppIcons.Refresh
-                                        preview.playing && !preview.ended -> AppIcons.Pause
-                                        else -> AppIcons.PlayFilled
-                                    }
-                                    TvButton(
-                                        label = playLabel,
-                                        onClick = { togglePreviewPlayback() },
-                                        modifier = Modifier.testTag("tv_home_play_toggle"),
-                                        enabled = preview.failed || preview.player != null,
-                                        icon = playIcon,
-                                        compact = true,
-                                    )
-                                    TvButton(
-                                        label = "换一批",
-                                        onClick = { shuffleFeed() },
-                                        modifier = Modifier.testTag("tv_home_shuffle"),
-                                        enabled = !feed.loading,
-                                        icon = AppIcons.Refresh,
-                                        compact = true,
-                                    )
-                                    TvButton(
-                                        label = "上一部",
-                                        onClick = { stepCard(-1) },
-                                        modifier = Modifier.testTag("tv_home_previous"),
-                                        enabled = current > 0,
-                                        icon = AppIcons.ChevronLeft,
-                                        compact = true,
-                                    )
-                                    TvButton(
-                                        label = "下一部",
-                                        onClick = { stepCard(1) },
-                                        modifier = Modifier
-                                            .then(if (playMode) Modifier.focusRequester(entryFocus) else Modifier)
-                                            .testTag("tv_home_next"),
-                                        enabled = current < ordered.lastIndex,
-                                        icon = AppIcons.SkipNext,
-                                        compact = true,
-                                    )
-                                    TvButton(
-                                        label = "详情",
-                                        onClick = { model.openDrama(card) },
-                                        modifier = Modifier.testTag("tv_home_detail"),
-                                        icon = AppIcons.Info,
-                                        compact = true,
-                                    )
-                                    TvButton(
-                                        label = "选集",
-                                        onClick = {
-                                            if (preview.detail != null) homeChooser = true else playCard(card)
-                                        },
-                                        modifier = Modifier.testTag("tv_home_episodes"),
-                                        icon = AppIcons.FormatListBulleted,
-                                        compact = true,
-                                    )
-                                }
-                                Spacer(Modifier.width(18.dp))
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    TvButton(
-                                        label = speedLabel(state.playbackSpeed),
-                                        onClick = { homePanel = "倍速" },
-                                        modifier = Modifier.testTag("tv_home_speed"),
-                                        compact = true,
-                                    )
-                                    TvButton(
-                                        label = qualityLabel(state.playbackQuality),
-                                        onClick = { homePanel = "画质" },
-                                        modifier = Modifier.testTag("tv_home_quality"),
-                                        compact = true,
-                                    )
-                                    TvButton(
-                                        label = "弹幕",
-                                        onClick = { homePanel = "弹幕" },
-                                        modifier = Modifier.testTag("tv_home_danmaku"),
-                                        selected = state.danmaku.enabled,
-                                        icon = AppIcons.Subtitles,
-                                        compact = true,
-                                    )
-                                    val favorited = state.chaseFavorites.any { it.entry.card.id == card.id }
-                                    TvButton(
-                                        label = if (favorited) "已收藏" else "收藏",
-                                        onClick = { model.toggleFavorite(card) },
-                                        modifier = Modifier.testTag("tv_home_favorite"),
-                                        selected = favorited,
-                                        icon = if (favorited) AppIcons.StarFilled else AppIcons.Star,
-                                        compact = true,
-                                    )
-                                }
+                            TvButton(
+                                label = "正片",
+                                onClick = { playCard(card) },
+                                modifier = Modifier.testTag("tv_home_play"),
+                                primary = true,
+                                icon = AppIcons.PlayFilled,
+                                compact = true,
+                                dense = true,
+                            )
+                            val playLabel = when {
+                                preview.failed -> "重试"
+                                preview.player == null -> "加载中"
+                                preview.ended -> "播放"
+                                preview.playing -> "暂停"
+                                else -> "播放"
                             }
+                            val playIcon = when {
+                                preview.failed -> AppIcons.Refresh
+                                preview.playing && !preview.ended -> AppIcons.Pause
+                                else -> AppIcons.PlayFilled
+                            }
+                            TvButton(
+                                label = playLabel,
+                                onClick = { togglePreviewPlayback() },
+                                modifier = Modifier.testTag("tv_home_play_toggle"),
+                                enabled = preview.failed || preview.player != null,
+                                icon = playIcon,
+                                compact = true,
+                                dense = true,
+                            )
+                            TvButton(
+                                label = "换一批",
+                                onClick = { shuffleFeed() },
+                                modifier = Modifier.testTag("tv_home_shuffle"),
+                                enabled = !feed.loading,
+                                icon = AppIcons.Refresh,
+                                compact = true,
+                                dense = true,
+                            )
+                            TvButton(
+                                label = "上部",
+                                onClick = { stepCard(-1) },
+                                modifier = Modifier.testTag("tv_home_previous"),
+                                enabled = current > 0,
+                                icon = AppIcons.ChevronLeft,
+                                compact = true,
+                                dense = true,
+                            )
+                            TvButton(
+                                label = "下部",
+                                onClick = { stepCard(1) },
+                                modifier = Modifier
+                                    .focusRequester(entryFocus)
+                                    .testTag("tv_home_next"),
+                                enabled = current < ordered.lastIndex,
+                                icon = AppIcons.ChevronRight,
+                                compact = true,
+                                dense = true,
+                            )
+                            TvButton(
+                                label = "详情",
+                                onClick = { model.openDrama(card) },
+                                modifier = Modifier.testTag("tv_home_detail"),
+                                icon = AppIcons.Info,
+                                compact = true,
+                                dense = true,
+                            )
+                            TvButton(
+                                label = "选集",
+                                onClick = {
+                                    if (preview.detail != null) homeChooser = true else playCard(card)
+                                },
+                                modifier = Modifier.testTag("tv_home_episodes"),
+                                icon = AppIcons.FormatListBulleted,
+                                compact = true,
+                                dense = true,
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TvButton(
+                                label = speedLabel(state.playbackSpeed),
+                                onClick = { homePanel = "倍速" },
+                                modifier = Modifier.testTag("tv_home_speed"),
+                                compact = true,
+                                dense = true,
+                            )
+                            TvButton(
+                                label = qualityLabel(state.playbackQuality),
+                                onClick = { homePanel = "画质" },
+                                modifier = Modifier.testTag("tv_home_quality"),
+                                compact = true,
+                                dense = true,
+                            )
+                            TvButton(
+                                label = "弹幕",
+                                onClick = { homePanel = "弹幕" },
+                                modifier = Modifier.testTag("tv_home_danmaku"),
+                                selected = state.danmaku.enabled,
+                                icon = AppIcons.Subtitles,
+                                compact = true,
+                                dense = true,
+                            )
+                            val favorited = state.chaseFavorites.any { it.entry.card.id == card.id }
+                            TvButton(
+                                label = if (favorited) "已收藏" else "收藏",
+                                onClick = { model.toggleFavorite(card) },
+                                modifier = Modifier.testTag("tv_home_favorite"),
+                                selected = favorited,
+                                icon = if (favorited) AppIcons.StarFilled else AppIcons.Star,
+                                compact = true,
+                                dense = true,
+                            )
                         }
                     }
                 }
@@ -828,14 +932,21 @@ private fun PreviewStage(
     preview: TvPreview,
     modifier: Modifier,
     fitVideo: Boolean = false,
+    framed: Boolean = true,
+    showBadge: Boolean = true,
     showBottomScrim: Boolean = true,
 ) {
     val shape = RoundedCornerShape(14.dp)
-    Box(
+    val stageModifier = if (framed) {
         modifier
             .clip(shape)
             .background(Color(0xFF0E0D10))
-            .border(1.dp, Color(0x24FFFFFF), shape),
+            .border(1.dp, Color(0x24FFFFFF), shape)
+    } else {
+        modifier.background(Color.Black)
+    }
+    Box(
+        stageModifier,
         contentAlignment = Alignment.Center,
     ) {
         if (!preview.rendered) {
@@ -876,37 +987,39 @@ private fun PreviewStage(
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))),
             )
         }
-        val badgeText = when {
-            preview.failed -> "试看暂不可用"
-            preview.rendered -> "${if (preview.muted) "静音" else "有声"}·第1集"
-            else -> "准备试看…"
-        }
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(8.dp)
-                .widthIn(max = 156.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(Color(0xC0121016))
-                .border(1.dp, TvPalette.Line, RoundedCornerShape(999.dp))
-                .padding(horizontal = 8.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Box(
-                Modifier
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(if (preview.failed) TvPalette.Dim else if (preview.rendered) Color(0xFFFF5A42) else TvPalette.Peach),
-            )
-            Text(
-                badgeText,
-                color = Color.White,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        if (showBadge) {
+            val badgeText = when {
+                preview.failed -> "试看暂不可用"
+                preview.rendered -> "${if (preview.muted) "静音" else "有声"}·第1集"
+                else -> "准备试看…"
+            }
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+                    .widthIn(max = 156.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xC0121016))
+                    .border(1.dp, TvPalette.Line, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (preview.failed) TvPalette.Dim else if (preview.rendered) Color(0xFFFF5A42) else TvPalette.Peach),
+                )
+                Text(
+                    badgeText,
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

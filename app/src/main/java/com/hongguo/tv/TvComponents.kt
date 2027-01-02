@@ -122,6 +122,7 @@ internal fun TvButton(
     compact: Boolean = false,
     played: Boolean = false,
     scaleOnFocus: Boolean = true,
+    dense: Boolean = false,
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(if (compact) 8.dp else 10.dp)
@@ -170,8 +171,15 @@ internal fun TvButton(
             .semantics { if (played && !selected) stateDescription = "已播放" }
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .heightIn(min = if (compact) 36.dp else 42.dp)
-            .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact) 6.dp else 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            .padding(
+                horizontal = if (compact) {
+                    if (dense) 8.dp else 12.dp
+                } else 16.dp,
+                vertical = if (compact) {
+                    if (dense) 5.dp else 6.dp
+                } else 8.dp,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(if (dense) 4.dp else 6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
@@ -180,7 +188,9 @@ internal fun TvButton(
         Text(
             text = label,
             color = textColor,
-            fontSize = if (compact) 13.5.sp else 14.5.sp,
+            fontSize = if (compact) {
+                if (dense) 13.sp else 13.5.sp
+            } else 14.5.sp,
             fontWeight = if (focused || primary || selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
